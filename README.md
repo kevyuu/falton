@@ -2,9 +2,11 @@
 
 **A 2D rigid-body physics engine and interactive scene editor, written in C++.**
 
-Falton lets you run the same scene with four different spatial indexes. In **Phyvis**, you can build a mechanism, change how the engine finds collisions, and inspect the contacts and joints as it moves.
+I built Falton as my [final project in Informatics](docs/Falton-final-project-EN.pdf) at Institut Teknologi Bandung. I wanted to compare four ways to find potential collisions in the same scene.
 
-**[Windows x64 download · GitHub Releases](https://github.com/kevyuu/falton/releases)** &nbsp; · &nbsp; [Run a demo](#run-a-demo) &nbsp; · &nbsp; [Inside the engine](#inside-the-engine) &nbsp; · &nbsp; [Build from source](#build-from-source)
+In **Phyvis**, you can build a mechanism, switch between spatial indexes, and inspect contacts and joints as the mechanism moves.
+
+**[Windows x64 download · GitHub Releases](https://github.com/kevyuu/falton/releases)** &nbsp; · &nbsp; [Run a demo](#run-a-demo) &nbsp; · &nbsp; [Inside the engine](#inside-the-engine) &nbsp; · &nbsp; [Performance analysis](#performance-analysis) &nbsp; · &nbsp; [Build from source](#build-from-source)
 
 ![Phyvis editing the Theo Jansen walking linkage, with the tool palette on the left and physics settings on the right](docs/phyvis.png)
 
@@ -73,6 +75,34 @@ The goal was to gain firsthand experience with the trade-offs between simplicity
 
 Start a code walkthrough at [ftPhysicsSystem::step](Falton/src/dynamic/ftPhysicsSystem.cpp#L423) or see how [Phyvis](phyvis/phyvis.cpp) turns editable scenes into running simulations.
 
+## Performance analysis
+
+**The hierarchical grid performed well in all four scenes and used relatively little memory.** The quadtree was also fast, but it used the most memory in the large world with widely separated clusters.
+
+These results come from my [final project report (English PDF, translated by AI)](docs/Falton-final-project-EN.pdf), section IV.2, pages 31–40 of the translation. I tested the original Falton2d engine on a dual-core 2.70 GHz Intel Core i7 with 16 GB of RAM running OS X El Capitan 10.11.4. The current release may perform differently.
+
+I measured the cost of moving objects in the spatial index (`moveShape`) separately from finding pairs and generating contacts (`updateContacts`). **Direct** updates search the full scene for candidate pairs. **Incremental** updates search around objects that moved.
+
+In all four tests, the **bounding volume hierarchy (BVH)** took the longest to update when objects moved. Removing and reinserting nodes can require the tree to rebalance, which may explain the extra cost.
+
+| Test scene | What the tests showed |
+| --- | --- |
+| **I.** 1,800 equal-sized balls falling into a container | While the balls were active, direct updates were faster than incremental updates for all four indexes. |
+| **II.** Widely separated clusters in a large world | The toroidal grid used the least memory but took the longest to generate contacts in both modes. |
+| **III.** Objects spanning a 50:1 size range | Index updates became cheaper as the objects settled. The hierarchical grid used less memory than the quadtree or BVH. |
+| **IV.** A platform game with many static objects and few moving ones | Incremental updates were faster because only a small fraction of the scene needed checking. |
+
+<details>
+<summary>Memory use in Test II and how to read the measurements</summary>
+
+![Original Test II memory plot showing the quadtree highest, followed by the BVH, hierarchical grid and toroidal grid](docs/thesis-test-ii-memory.jpg)
+
+The quadtree used about **2.4 times** as much memory as the toroidal grid, estimated from Figure IV.19. The original plots omit vertical-axis units, so this comparison uses a ratio.
+
+The report describes incremental updates overtaking direct updates around frame 500 as most objects came to rest. The draft gives conflicting test numbers for that crossover. It also mentions 10 frames in the procedure, while the plots extend to 1,000. The useful signal for choosing an update strategy is how many objects are still moving.
+
+</details>
+
 ## Build from source
 
 Use CMake 3.21 or newer and a C++14 compiler. The Windows editor uses the bundled GLFW x64 library, Dear ImGui, and gl3w. Install Visual Studio 2022 or newer with **Desktop development with C++** and the Windows SDK.
@@ -105,7 +135,7 @@ The [smoke tests](tests/smoke.cpp) cover gravity, region queries, and circle con
 
 ## AI Usage
 
-I used AI to help redesign the Phyvis editor's user interface.
+I used AI to help redesign the Phyvis editor's user interface. AI also translated my final project report from Indonesian into English and summarized the original performance analysis for this README.
 
 ## Credits
 
