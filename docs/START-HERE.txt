@@ -3,10 +3,10 @@ https://github.com/kevyuu/falton
 
 Windows x64 with OpenGL 3.3
 
-Extract the entire ZIP into a writable folder. Keep the demo folder and
-DLLs beside Phyvis.exe. Double-click Phyvis.exe in File Explorer.
+Extract the entire ZIP into a writable folder. Keep the DLLs
+beside Phyvis.exe. Double-click Phyvis.exe in File Explorer.
 
-1. Choose Project > Open, select SliderCrank.pvs and click Open.
+1. Choose Crank demo on the welcome panel.
 2. Click Play to run the simulation.
 3. Click Pause and drag a box around a body to inspect it in Falton Info.
    Click Resume to continue.
@@ -15,9 +15,21 @@ DLLs beside Phyvis.exe. Double-click Phyvis.exe in File Explorer.
 Restart resets the scene and keeps it playing or paused. To inspect frame
 zero, check Start Paused in Physics Config before clicking Play.
 
-Try RigidLiquid.pvs for a dense scene or BoxStack.pvs for resting contacts.
-For large scenes, middle-click the canvas in edit mode, choose Move Camera
-and scroll down to zoom out. Drag with the left mouse button to pan.
+While editing, click New project (New on narrow windows) or press Ctrl+N.
+Press Esc to keep your scene. Save changes before choosing a new project.
+
+Domino demo, Theo Jansen demo and Crank demo are built into Phyvis.exe.
+Each opens a fresh copy. Project > Save writes a separate file in ./demo.
+
+Use Project > Open for saved projects and other scenes. Try RigidLiquid.pvs
+for a dense scene or BoxStack.pvs for resting contacts.
+Scroll to zoom, middle-drag to pan and press Home to fit the scene.
+Use Theme in the toolbar to choose Midnight, Ember or Daylight.
+
+While editing, use the left palette or middle-click for the tools menu.
+V Select     H Pan     B Add body     C Add collider
+J Add joint     E Edit joint     Esc Cancel and return to Select
+Choose the joint type, click two different bodies and follow the prompts.
 
 When launching from a terminal, first change to the folder containing
 Phyvis.exe. The editor looks for projects in ./demo.

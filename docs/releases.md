@@ -9,7 +9,7 @@ cpack --config build/CPackConfig.cmake -C Release
 ./tests/verify-package.ps1
 ```
 
-The distributable is `build/dist/Falton-Windows-x64.zip`. The check extracts a fresh copy, verifies the executable, runtime DLLs, notices and starter project, and compares every packaged scene with its source. Open the extracted folder and follow [START-HERE.txt](START-HERE.txt) to check playback on a machine with OpenGL 3.3.
+The distributable is `build/dist/Falton-Windows-x64.zip`. The check extracts a fresh copy, checks the runtime DLLs and notices, verifies that the three welcome projects are embedded in the executable, and compares the remaining packaged scenes with their sources. Open the extracted folder and follow [START-HERE.txt](START-HERE.txt) to check playback on a machine with OpenGL 3.3.
 
 ## Publish a version
 

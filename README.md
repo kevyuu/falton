@@ -15,16 +15,37 @@ Falton lets you run the same scene with four different spatial indexes. In **Phy
 ## Run a demo
 
 1. Download **Falton-Windows-x64.zip** from [Releases](https://github.com/kevyuu/falton/releases). Extract the entire archive into a writable folder. You need Windows x64 and an OpenGL 3.3 graphics driver.
-2. Double-click **Phyvis.exe**. Keep the DLLs and the `demo` folder beside it.
-3. Choose **Project → Open**, select **SliderCrank.pvs**, and click **Open**.
+2. Double-click **Phyvis.exe**. Keep the DLLs beside it.
+3. Choose **Crank demo** on the welcome panel.
 4. Click **Play**. Watch the connecting rod turn the crank's rotation into straight-line motion.
 5. Click **Pause** and drag a box around a body. Expand its entry in **Falton Info** to inspect velocity, contacts, and joints. Click **Resume** to continue.
 
 **Restart** resets the simulation and keeps it playing or paused. **Stop** returns to the original scene for editing. To inspect frame zero, enable **Physics Config → Start Paused** before clicking **Play**.
 
-For a wider view, middle-click the canvas in edit mode, choose **Move Camera**, and scroll down to zoom out. Left-drag to pan. Collapse the side panels with the arrows beside their titles.
+Scroll over the canvas to zoom, middle-drag to pan, or press **Home** to fit the scene. Use **Inspector** to toggle the right panel.
+
+Choose **Theme** in the toolbar to switch between **Midnight**, **Ember**, and **Daylight**. The palette, canvas, and guides change together. Phyvis saves your choice in `phyvis-theme.txt` in the working directory when it is writable.
+
+### Build a mechanism
+
+While editing, choose a tool on the left, middle-click the canvas for the quick menu, or use a shortcut. Short windows show the tools as icons. Hover for their names and keys.
+
+| Key | Tool | How to use it |
+| --- | --- | --- |
+| **V** | Select | Click a body center or drag a box. Hold Shift to extend the selection. |
+| **H** | Pan | Drag with the left mouse button. |
+| **B** | Add body | Choose a shape and body type. Drag a circle or box. For a polygon, click the corners and right-click to finish. |
+| **C** | Add collider | Select one body first or right-click a body to target it. Drawing without a target starts a new body. |
+| **J** | Add joint | Choose the joint type, pick two different bodies, then follow the anchor prompts. |
+| **E** | Edit joint | Click a joint marker to edit its properties in the Inspector. |
+
+Try drawing a static box and a dynamic circle. Choose **Add joint → Hinge**, click each body, then click the pivot point. Press **Space** to play or pause. In edit mode, **Esc** discards unfinished placement and returns to Select.
 
 ### Try a different scene
+
+While editing, click **New project** (**New** on narrow windows) or press **Ctrl+N** to browse the starters. **Esc** or **Cancel** keeps your current scene. Save any changes before choosing a starter or **Blank project**.
+
+**Domino demo**, **Theo Jansen demo**, and **Crank demo** are built into the executable and work without a `demo` folder. Each opens an editable copy. **Project → Save** writes a separate `.pvs` file in `./demo`. Use **Project → Open** to load saved projects and the other sample scenes.
 
 | Project | What to look for |
 | --- | --- |
@@ -32,7 +53,7 @@ For a wider view, middle-click the canvas in edit mode, choose **Move Camera**, 
 | [Friction](demo/Friction.pvs) and [Restitution](demo/Restitution.pvs) | Compare sliding and bounce across bodies with different material properties. |
 | [Dominos](demo/Dominos.pvs) | Follow a chain of impacts through the scene. |
 | [RigidLiquid](demo/RigidLiquid.pvs) | Explore a dense collection of 561 rigid bodies. [Watch the recording](demogif/LIquid.gif) |
-| [TheoJansen](demo/TheoJansen.pvs) | Zoom out before pressing **Play** to see how the legs connect to the wheel. |
+| [TheoJansen](demo/TheoJansen.pvs) | Watch the wheel drive the legs through each stride. |
 
 ## Inside the engine
 
@@ -75,7 +96,7 @@ Set-Location build/phyvis/Release
 .\Phyvis.exe
 ```
 
-Launch from the executable's directory so the editor can find `./demo`. Save custom projects outside the build tree before rebuilding.
+CMake embeds [Dominos](demo/Dominos.pvs), [TheoJansen](demo/TheoJansen.pvs), and [SliderCrank](demo/SliderCrank.pvs) during the build. Launch from the executable's directory to find the other scenes in `./demo`. Save custom projects outside the build tree before rebuilding.
 
 ### Engine and tests only
 
