@@ -7,9 +7,13 @@ Extract the entire ZIP into a writable folder. Keep the demo folder and
 DLLs beside Phyvis.exe. Double-click Phyvis.exe in File Explorer.
 
 1. Choose Project > Open, select SliderCrank.pvs and click Open.
-2. Click Start to initialize the simulation, then Play to run it.
-3. Pause and drag a box around a jointed body to inspect it in Falton Info.
+2. Click Play to run the simulation.
+3. Click Pause and drag a box around a body to inspect it in Falton Info.
+   Click Resume to continue.
 4. Click Stop to return to editing before opening another project.
+
+Restart resets the scene and keeps it playing or paused. To inspect frame
+zero, check Start Paused in Physics Config before clicking Play.
 
 Try RigidLiquid.pvs for a dense scene or BoxStack.pvs for resting contacts.
 For large scenes, middle-click the canvas in edit mode, choose Move Camera

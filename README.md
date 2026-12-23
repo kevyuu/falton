@@ -17,8 +17,10 @@ Falton lets you run the same scene with four different spatial indexes. In **Phy
 1. Download **Falton-Windows-x64.zip** from [Releases](https://github.com/kevyuu/falton/releases). Extract the entire archive into a writable folder. You need Windows x64 and an OpenGL 3.3 graphics driver.
 2. Double-click **Phyvis.exe**. Keep the DLLs and the `demo` folder beside it.
 3. Choose **Project → Open**, select **SliderCrank.pvs**, and click **Open**.
-4. Click **Start** to initialize the scene, then **Play**. Watch the connecting rod turn the crank's rotation into straight-line motion.
-5. **Pause** and drag a box around a body. Expand its entry in **Falton Info** to inspect velocity, contacts, and joints. Click **Stop** to return to editing.
+4. Click **Play**. Watch the connecting rod turn the crank's rotation into straight-line motion.
+5. Click **Pause** and drag a box around a body. Expand its entry in **Falton Info** to inspect velocity, contacts, and joints. Click **Resume** to continue.
+
+**Restart** resets the simulation and keeps it playing or paused. **Stop** returns to the original scene for editing. To inspect frame zero, enable **Physics Config → Start Paused** before clicking **Play**.
 
 For a wider view, middle-click the canvas in edit mode, choose **Move Camera**, and scroll down to zoom out. Left-drag to pan. Collapse the side panels with the arrows beside their titles.
 
@@ -30,7 +32,7 @@ For a wider view, middle-click the canvas in edit mode, choose **Move Camera**, 
 | [Friction](demo/Friction.pvs) and [Restitution](demo/Restitution.pvs) | Compare sliding and bounce across bodies with different material properties. |
 | [Dominos](demo/Dominos.pvs) | Follow a chain of impacts through the scene. |
 | [RigidLiquid](demo/RigidLiquid.pvs) | Explore a dense collection of 561 rigid bodies. [Watch the recording](demogif/LIquid.gif) |
-| [TheoJansen](demo/TheoJansen.pvs) | Zoom out before pressing **Start** to see how the legs connect to the wheel. |
+| [TheoJansen](demo/TheoJansen.pvs) | Zoom out before pressing **Play** to see how the legs connect to the wheel. |
 
 ## Inside the engine
 

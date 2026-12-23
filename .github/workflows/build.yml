@@ -56,4 +56,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" Falton-Windows-x64.zip \
             --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "Falton $GITHUB_REF_NAME" \
-            --notes "Extract the Windows x64 ZIP and run Phyvis.exe. Choose Project > Open, select SliderCrank.pvs, then click Open, Start and Play. Requires OpenGL 3.3."
+            --notes "Extract the Windows x64 ZIP and run Phyvis.exe. Choose Project > Open, select SliderCrank.pvs, then click Open and Play. Requires OpenGL 3.3."
