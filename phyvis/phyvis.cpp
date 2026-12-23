@@ -1,5 +1,7 @@
 #include "phyvis.h"
 #include "phyvis_overlay.h"
+#include "starter_projects.h"
+#include <direct.h>
 #include <fstream>
 #include <sstream>
 #include <IMGUI/imgui.h>
@@ -275,6 +277,7 @@ namespace Phyvis {
                 BeginAccentButton();
                 if (ImGui::Button("Save", ImVec2(166, 32))) {
                     const std::string path = std::string("./demo/") + name + ".pvs";
+                    _mkdir("./demo"); // The built-in starters also work in an empty directory.
                     Entity::Save(&context->database, path.c_str());
                     strcpy(context->projectName, name);
                     ImGui::CloseCurrentPopup();
@@ -339,33 +342,119 @@ namespace Phyvis {
         if (!active) ImGui::PopStyleVar();
     }
 
+    enum class StarterIcon { Domino, Walker, Crank };
+
+    static void DrawStarterIcon(StarterIcon icon, ImVec2 center) {
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImU32 ink = ImColor(theme->dynamic), pivot = ImColor(theme->fixed);
+        auto p = [=](float x, float y) { return ImVec2(center.x + x, center.y + y); };
+        if (icon == StarterIcon::Domino) {
+            draw->AddLine(p(-18, -5), p(-10, 11), pivot, 5);
+            draw->AddLine(p(-4, -9), p(0, 11), ink, 5);
+            draw->AddLine(p(11, -10), p(11, 11), ink, 5);
+            draw->AddLine(p(-18, 14), p(18, 14), ImColor(theme->subdued), 1.5f);
+        } else if (icon == StarterIcon::Walker) {
+            draw->AddCircle(center, 7, ImColor(theme->subdued), 20, 1.6f);
+            for (int side : {-1, 1}) {
+                const auto knee = p(side * 15, -8), foot = p(side * 11, 14);
+                draw->AddLine(knee, foot, ink, 2);
+                draw->AddLine(knee, p(3, -4), ink, 2);
+                draw->AddLine(center, foot, ink, 2);
+                draw->AddCircleFilled(knee, 2.5f, pivot);
+            }
+            draw->AddCircleFilled(p(3, -4), 3, pivot);
+        } else {
+            draw->AddCircle(p(-8, 2), 10, ink, 24, 2);
+            draw->AddLine(p(-8, 2), p(-4, -5), ink, 2);
+            draw->AddLine(p(-4, -5), p(12, 2), ImColor(theme->text), 2);
+            draw->AddCircleFilled(p(-4, -5), 3, pivot);
+            draw->AddRectFilled(p(9, -4), p(18, 8), pivot, 2);
+        }
+    }
+
+    static void StarterPanel(Context* context, bool compact, bool modal) {
+        ImGui::PushFont(headingFont);
+        ImGui::TextUnformatted(modal ? "New project" : "Start a project");
+        ImGui::PopFont();
+        if (modal && context->database.bodies.size)
+            ImGui::TextDisabled("Choosing a project discards unsaved changes.");
+        else
+            ImGui::TextDisabled(compact ? "Choose a built-in demo." : "Choose a built-in demo to edit and play.");
+
+        struct Starter { const char* name; const char* description; StarterIcon icon; const char* data; };
+        static const Starter starters[] = {
+            { "Domino demo", "Follow a chain of falling dominoes.", StarterIcon::Domino, Starters::domino },
+            { "Theo Jansen demo", "Explore a walking linkage.", StarterIcon::Walker, Starters::theoJansen },
+            { "Crank demo", "Drive a piston with a rotating crank.", StarterIcon::Crank, Starters::crank }
+        };
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const float inner = ImGui::GetContentRegionAvailWidth();
+        const float row = compact ? 54 : 68;
+        for (const auto& starter : starters) {
+            if (ImGui::InvisibleButton(starter.name, ImVec2(inner, row))) {
+                std::istringstream scene(starter.data);
+                OpenScene(context, starter.name, &scene);
+                if (modal) ImGui::CloseCurrentPopup();
+            }
+            const bool hover = ImGui::IsItemHovered();
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            const float mid = a.y + row / 2;
+            draw->AddRectFilled(a, b, ImColor(hover ? Mix(theme->surface, theme->accent, 0.14f) : theme->canvas), 5);
+            draw->AddRect(a, b, ImColor(hover ? theme->accent : theme->divider), 5);
+            DrawStarterIcon(starter.icon, ImVec2(a.x + 30, mid));
+            ImGui::PushFont(labelFont);
+            draw->AddText(ImVec2(a.x + 58, mid - (compact ? 9 : 21)), ImColor(theme->text), starter.name);
+            ImGui::PopFont();
+            if (!compact) draw->AddText(ImVec2(a.x + 58, mid + 2), ImColor(theme->subdued), starter.description);
+            else Hint(starter.description);
+            const ImU32 arrow = ImColor(hover ? theme->accent : theme->subdued);
+            draw->AddLine(ImVec2(b.x - 18, mid - 5), ImVec2(b.x - 13, mid), arrow, 2);
+            draw->AddLine(ImVec2(b.x - 13, mid), ImVec2(b.x - 18, mid + 5), arrow, 2);
+        }
+        ImGui::Spacing();
+        const ImVec2 button(modal ? (inner - 16) / 3 : (inner - 8) / 2, 34);
+        if (ImGui::Button("Open project", button)) {
+            context->openProject = true;
+            if (modal) ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(modal ? "Blank project" : "Add body", button)) {
+            if (modal) {
+                OpenScene(context);
+                ImGui::CloseCurrentPopup();
+            }
+            SelectTool(context, TOOL_TYPE_ADD_BODY);
+        }
+        if (modal) {
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel", button) || ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false))
+                ImGui::CloseCurrentPopup();
+        }
+    }
+
+    static bool NewProjectDialog(Context* context, bool requested) {
+        if (requested) ImGui::OpenPopup("##NewProject");
+        ImGui::SetNextWindowPosCenter();
+        ImGui::SetNextWindowSize(ImVec2(400, 354));
+        if (!ImGui::BeginPopupModal("##NewProject", nullptr, panelFlags | ImGuiWindowFlags_NoScrollbar))
+            return false;
+        StarterPanel(context, false, true);
+        ImGui::EndPopup();
+        return true;
+    }
+
     static void EmptySceneGUI(Context* context, ImVec2 size) {
         const float left = ToolsWidth(context, size.x);
-        const float x = left + (size.x - left - InspectorWidth(context, size.x) - 344) / 2;
-        const float y = (size.y + toolbarHeight - statusHeight - 208) / 2;
+        const float available = size.x - left - InspectorWidth(context, size.x);
+        const float width = ftMin(400, available - 16);
+        const bool compact = width < 346 || size.y < 530;
+        const float height = compact ? 312 : 354;
+        const float x = left + (available - width) / 2;
+        const float y = (size.y + toolbarHeight - statusHeight - height) / 2;
         ImGui::SetNextWindowPos(ImVec2(x, y));
-        ImGui::SetNextWindowSize(ImVec2(344, 208));
+        ImGui::SetNextWindowSize(ImVec2(width, height));
         ImGui::Begin("##Welcome", nullptr, panelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_ShowBorders);
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        const ImVec2 p = ImGui::GetWindowPos();
-        draw->AddCircleFilled(ImVec2(p.x + 154, p.y + 43), 18, ImColor(theme->dynamic), 32);
-        draw->AddRectFilled(ImVec2(p.x + 177, p.y + 31), ImVec2(p.x + 207, p.y + 61),
-                            ImColor(theme->fixed), 4);
-        draw->AddLine(ImVec2(p.x + 116, p.y + 66), ImVec2(p.x + 228, p.y + 66), ImColor(theme->accent), 2);
-        ImGui::PushFont(headingFont);
-        const char* title = "Empty scene";
-        ImGui::SetCursorPos(ImVec2((344 - ImGui::CalcTextSize(title).x) / 2, 81));
-        ImGui::TextUnformatted(title);
-        ImGui::PopFont();
-        const char* message = "Explore a demo or create your first body.";
-        ImGui::SetCursorPos(ImVec2((344 - ImGui::CalcTextSize(message).x) / 2, 112));
-        ImGui::TextDisabled("%s", message);
-        ImGui::SetCursorPos(ImVec2(24, 151));
-        BeginAccentButton();
-        if (ImGui::Button("Open project", ImVec2(144, 34))) context->openProject = true;
-        ImGui::PopStyleColor(4);
-        ImGui::SameLine();
-        if (ImGui::Button("Add body", ImVec2(144, 34))) SelectTool(context, TOOL_TYPE_ADD_BODY);
+        StarterPanel(context, compact, false);
         ImGui::End();
     }
 
@@ -383,7 +472,7 @@ namespace Phyvis {
         BeginPanel("##Toolbar", ImVec2(0, 0), ImVec2(width, toolbarHeight), ImVec2(16, 12));
         ImDrawList* draw = ImGui::GetWindowDrawList();
         draw->AddLine(ImVec2(0, toolbarHeight - 1), ImVec2(width, toolbarHeight - 1), ImColor(theme->divider));
-        if (width >= 900) {
+        if (width >= 1140) {
             const ImVec2 a(21, 33), b(32, 19), c(43, 35);
             draw->AddLine(a, b, ImColor(theme->accent), 3);
             draw->AddLine(b, c, ImColor(theme->accent), 3);
@@ -398,17 +487,23 @@ namespace Phyvis {
         }
 
         bool save = false;
+        bool newProject = false;
         const bool compact = width < 900;
         if (editing) {
             if (MenuButton("Project    ", 88)) ImGui::OpenPopup("Project menu");
             ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, toolbarHeight - 4));
             if (ImGui::BeginPopup("Project menu")) {
-                if (ImGui::MenuItem("New")) OpenScene(context);
+                newProject = ImGui::MenuItem("New project", "Ctrl+N");
                 if (ImGui::MenuItem("Open", "Ctrl+O")) context->openProject = true;
                 save = ImGui::MenuItem("Save");
                 if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
+            ImGui::SameLine();
+            if (ImGui::Button(compact ? "New" : "New project", ImVec2(compact ? 46 : 106, 32)) ||
+                (shortcuts && io.KeyCtrl && !io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(GLFW_KEY_N, false)))
+                newProject = true;
+            Hint("Choose a starter or create a blank project (Ctrl+N)");
             ImGui::SameLine();
             const bool middleClick = OverCanvas(context) && !io.MouseDownOwned[2] && ImGui::IsMouseReleased(2)
                 && io.MouseDragMaxDistanceSqr[2] < io.MouseDragThreshold * io.MouseDragThreshold;
@@ -437,9 +532,10 @@ namespace Phyvis {
         if (context->showInspector) ImGui::PopStyleColor();
         if (toggleInspector) context->showInspector = !context->showInspector;
         ProjectDialogs(context, save);
+        const bool choosingProject = NewProjectDialog(context, newProject);
         EndPanel();
 
-        if (!context->database.bodies.size && context->editorState == EDITOR_STATE_EDIT_BODY)
+        if (!choosingProject && !context->database.bodies.size && context->editorState == EDITOR_STATE_EDIT_BODY)
             EmptySceneGUI(context, io.DisplaySize);
     }
 

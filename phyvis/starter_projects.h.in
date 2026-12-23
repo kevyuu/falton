@@ -1,0 +1,9 @@
+#pragma once
+
+namespace Phyvis {
+    namespace Starters {
+        constexpr char domino[] = R"pvs(@Dominos@)pvs";
+        constexpr char theoJansen[] = R"pvs(@TheoJansen@)pvs";
+        constexpr char crank[] = R"pvs(@SliderCrank@)pvs";
+    }
+}
