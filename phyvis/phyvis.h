@@ -185,6 +185,7 @@ namespace Phyvis {
         Placement placement;
         int themeIndex = 0;
         bool startPaused = false;
+        bool toolsCollapsed = false;
         bool showInspector = true;
         bool showConfig = true;
         bool showGrid = true;

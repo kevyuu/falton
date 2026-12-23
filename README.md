@@ -26,7 +26,7 @@ Choose **Theme** in the toolbar to switch between **Midnight**, **Ember**, and *
 
 ### Build a mechanism
 
-While editing, choose a tool on the left, middle-click the canvas for the quick menu, or use a shortcut. Short windows show the tools as icons. Hover for their names and keys.
+While editing, choose a tool on the left, middle-click the canvas for the quick menu, or use a shortcut. Click the double chevron at the top of the Tools panel to collapse it to a single column of icons. Hover over an icon for its name and shortcut, or click the chevron again to show tool options.
 
 | Key | Tool | How to use it |
 | --- | --- | --- |

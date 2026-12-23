@@ -2,7 +2,8 @@
 // keyboard all use this list and the same transition into an editing mode.
 enum Glyph {
     Pointer, Hand, Body, Collider, Link, Pivot,
-    Circle, Box, Polygon, Distance, Motor, Hinge, Piston, Spring, Swatch
+    Circle, Box, Polygon, Distance, Motor, Hinge, Piston, Spring, Swatch,
+    CollapseTools, ExpandTools
 };
 
 struct Tool {
@@ -65,6 +66,7 @@ static void HandleToolShortcuts(Context* context) {
 
 static float ToolsWidth(const Context* context, float width) {
     if (IsSimulating(context->editorState)) return 0;
+    if (context->toolsCollapsed) return 56;
     return width < 960 ? 188 : 212;
 }
 
@@ -79,6 +81,14 @@ static void DrawGlyph(Glyph glyph, ImVec2 center, ImU32 ink) {
         draw->AddCircle(p(x,y), r, ink, 20, 1.6f);
     };
     switch (glyph) {
+    case CollapseTools:
+    case ExpandTools:
+        for (int x : {-4, 4}) {
+            const int d = glyph == ExpandTools ? 1 : -1;
+            line(x - 2*d, -5, x + 3*d, 0);
+            line(x + 3*d, 0, x - 2*d, 5);
+        }
+        break;
     case Pointer:
         line(-6,-8,7,1); line(7,1,1,2); line(1,2,-2,8); line(-2,8,-6,-8);
         break;
@@ -147,6 +157,7 @@ static bool ToolButton(const char* label, Glyph glyph, bool selected, float widt
 }
 
 static bool ToolButtons(Context* context, bool popup) {
+    const bool collapsed = !popup && context->toolsCollapsed;
     const bool compact = !popup && ImGui::GetIO().DisplaySize.y < 620;
     const float width = popup ? 184 : ImGui::GetContentRegionAvailWidth();
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 3));
@@ -154,16 +165,24 @@ static bool ToolButtons(Context* context, bool popup) {
     int index = 0;
     for (const Tool& tool : toolList) {
         const bool active = context->toolsConfig.toolType == tool.type;
-        if (compact) {
-            if (index++ % 3) ImGui::SameLine();
-            const ImVec2 size((width - 12) / 3, 30);
+        if (collapsed || compact) {
+            if (collapsed) {
+                if (tool.type == TOOL_TYPE_ADD_BODY || tool.type == TOOL_TYPE_EDIT_JOINT) {
+                    ImGui::Spacing();
+                    ImGui::Separator();
+                    ImGui::Spacing();
+                }
+            } else if (index++ % 3) ImGui::SameLine();
+            const ImVec2 size = collapsed ? ImVec2(width, 40) : ImVec2((width - 12) / 3, 30);
             ImGui::PushStyleColor(ImGuiCol_Button, active ? ImColor(Mix(theme->surface, theme->accent, 0.18f)) : ImColor(Mix(theme->surface, theme->text, 0.07f)));
             ImGui::PushID(tool.label);
             if (ImGui::Button("##Tool", size)) clicked = &tool;
             ImGui::PopID();
             ImGui::PopStyleColor();
             const ImVec2 a = ImGui::GetItemRectMin();
-            DrawGlyph(tool.icon, ImVec2(a.x + size.x / 2, a.y + 15), ImColor(active ? theme->accent : theme->subdued));
+            if (collapsed && active)
+                ImGui::GetWindowDrawList()->AddRect(a, ImGui::GetItemRectMax(), ImColor(theme->accent), 5);
+            DrawGlyph(tool.icon, ImVec2(a.x + size.x / 2, a.y + size.y / 2), ImColor(active ? theme->accent : theme->subdued));
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s  [%c]", tool.label, tool.key);
             continue;
         }
@@ -288,18 +307,8 @@ static void JointOptions(Context* context) {
     ImGui::Dummy(ImVec2(0, 5));
 }
 
-static SelectAction ToolsPanel(Context* context) {
-    const ImVec2 size = ImGui::GetIO().DisplaySize;
-    const float width = ToolsWidth(context, size.x);
-    if (!width) return SELECT_ACTION_NONE;
-    BeginPanel("##Tools", ImVec2(0, toolbarHeight), ImVec2(width, size.y - toolbarHeight - statusHeight),
-               ImVec2(12, 12));
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(width - 1, toolbarHeight),
-        ImVec2(width - 1, size.y - statusHeight), ImColor(theme->divider));
+static SelectAction ExpandedTools(Context* context) {
     ImGui::BeginChild("Palette");
-    ImGui::PushFont(headingFont);
-    ImGui::TextUnformatted(size.y < 620 ? ActiveTool(context).label : "Tools");
-    ImGui::PopFont();
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 3));
     ToolButtons(context, false);
     ImGui::Spacing();
@@ -331,9 +340,40 @@ static SelectAction ToolsPanel(Context* context) {
     }
     ImGui::Spacing();
     ImGui::TextWrapped("%s", ToolHint(context));
-    if (context->editorState != EDITOR_STATE_EDIT_BODY && size.y >= 520) ImGui::TextDisabled("Esc   Return to Select");
+    if (context->editorState != EDITOR_STATE_EDIT_BODY && ImGui::GetIO().DisplaySize.y >= 520)
+        ImGui::TextDisabled("Esc   Return to Select");
     ImGui::PopStyleVar();
     ImGui::EndChild();
+    return action;
+}
+
+static SelectAction ToolsPanel(Context* context) {
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    const float width = ToolsWidth(context, size.x);
+    if (!width) return SELECT_ACTION_NONE;
+    const bool collapsed = context->toolsCollapsed;
+    BeginPanel("##Tools", ImVec2(0, toolbarHeight), ImVec2(width, size.y - toolbarHeight - statusHeight),
+               ImVec2(collapsed ? 8 : 12, 12));
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(width - 1, toolbarHeight),
+        ImVec2(width - 1, size.y - statusHeight), ImColor(theme->divider));
+
+    // Keep the toggle visible even when the tool options scroll.
+    const float buttonWidth = collapsed ? ImGui::GetContentRegionAvailWidth() : 32;
+    if (!collapsed) {
+        ImGui::PushFont(headingFont);
+        ImGui::TextUnformatted(size.y < 620 ? ActiveTool(context).label : "Tools");
+        ImGui::PopFont();
+        ImGui::SameLine(width - 12 - buttonWidth);
+    }
+    const bool toggle = ImGui::Button("##ToggleTools", ImVec2(buttonWidth, 24));
+    const ImVec2 a = ImGui::GetItemRectMin();
+    DrawGlyph(collapsed ? ExpandTools : CollapseTools, ImVec2(a.x + buttonWidth / 2, a.y + 12), ImColor(theme->text));
+    Hint(collapsed ? "Expand tools" : "Collapse tools");
+
+    SelectAction action = SELECT_ACTION_NONE;
+    if (collapsed) ToolButtons(context, false);
+    else action = ExpandedTools(context);
     EndPanel();
+    if (toggle) context->toolsCollapsed = !collapsed;
     return action;
 }
