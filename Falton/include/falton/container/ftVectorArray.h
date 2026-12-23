@@ -3,6 +3,9 @@
 //
 #pragma once
 
+#include <cstring>
+#include <falton/setting.h>
+
 template <typename T>
 class ftVectorArray {
 public:

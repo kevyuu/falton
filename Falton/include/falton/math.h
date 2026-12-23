@@ -7,7 +7,7 @@
 
 #include <cstdlib>
 #include <cmath>
-#include <falton/math.h>
+
 #include <falton/setting.h>
 
 #define ftAbs abs

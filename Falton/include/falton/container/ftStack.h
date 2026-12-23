@@ -3,6 +3,8 @@
 //
 #pragma once
 
+#include <falton/setting.h>
+
 template <typename Data>
 class ftStack {
 public:

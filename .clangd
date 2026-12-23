@@ -1,0 +1,5 @@
+# The project's .h files are C++ headers. Keep the bundled C sources in C mode.
+If:
+  PathMatch: (Falton|phyvis|tests)/.*\.(h|cpp)
+CompileFlags:
+  Add: [-xc++, -std=c++14]
