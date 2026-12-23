@@ -103,6 +103,10 @@ ctest --test-dir build --output-on-failure
 
 The [smoke tests](tests/smoke.cpp) cover gravity, region queries, and circle contacts. See [Packaging and releases](docs/releases.md) for the Windows ZIP and GitHub Actions workflow.
 
+## AI Usage
+
+I used AI to help redesign the Phyvis editor's user interface.
+
 ## Credits
 
 Built by Kevin Yudi Utama. Physics references include Box2D, Chipmunk, and Bullet. Falton's original code is available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY.md) for the bundled components.
