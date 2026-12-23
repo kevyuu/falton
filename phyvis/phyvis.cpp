@@ -1,57 +1,42 @@
 #include "phyvis.h"
 #include "phyvis_overlay.h"
 #include <IMGUI/imgui.h>
+#include <IMGUI/imgui_internal.h>
 #include <GLFW/glfw3.h>
 #include <iostream>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
 #include <chrono>
+#include <algorithm>
+#include <string>
+#include <vector>
 
 namespace Phyvis {
 
-	static ftVector2 WorldToScreenSpace(Camera* camera, ftVector2 worldCoord) {
-		float worldHalfWidth = camera->halfWidth;
-		float worldHalfHeight = camera->halfHeight;
-		float screenHalfWidth = worldHalfWidth * camera->scale;
-		float screenHalfHeight = worldHalfHeight * camera->scale;
-
-		float screenX = (worldCoord.x - (camera->center.x - worldHalfWidth)) * screenHalfWidth / worldHalfWidth;
-		float screenY = ((camera->center.y + worldHalfHeight) - worldCoord.y) * screenHalfHeight / worldHalfHeight;
-		return { screenX, screenY };
-	}
-
-    static ftVector2 ScreenToWorldSpaceDir(Camera* camera, ftVector2 screenDir) {
-        float screenHalfWidth = camera->halfWidth * camera->scale;
-        float screenHalfHeight = camera->halfHeight * camera->scale;
-        
-        float worldX = screenDir.x * camera->halfWidth / screenHalfWidth;
-        float worldY = - screenDir.y * camera->halfHeight / screenHalfHeight;
-        return {worldX, worldY};
+    static ftVector2 WorldToScreenSpace(const Camera* camera, ftVector2 point) {
+        const ftVector2 offset = point - camera->center;
+        return { (camera->halfWidth + offset.x) * camera->scale,
+                 (camera->halfHeight - offset.y) * camera->scale };
     }
 
-    static ftVector2 ScreenToWorldSpace(Camera* camera, ftVector2 screenCoord) {
-        float screenHalfWidth = camera->halfWidth * camera->scale;
-        float screenHalfHeight = camera->halfHeight * camera->scale;
-
-        float worldX = (screenCoord.x * camera->halfWidth / screenHalfWidth) + (camera->center.x - camera->halfWidth);
-        float worldY = (camera->center.y + camera->halfHeight) - (screenCoord.y * camera->halfHeight / screenHalfHeight);
-        return {worldX, worldY};
+    static ftVector2 ScreenToWorldSpaceDir(const Camera* camera, ftVector2 direction) {
+        return { direction.x / camera->scale, -direction.y / camera->scale };
     }
 
-    static void GetProjectionMat(Camera* camera, float* projectionMat) {
-        float l = camera->center.x - camera->halfWidth;
-        float r = camera->center.x + camera->halfWidth;
-        float b = camera->center.y - camera->halfHeight;
-        float t = camera->center.y + camera->halfHeight;
+    static ftVector2 ScreenToWorldSpace(const Camera* camera, ftVector2 point) {
+        return camera->center + ftVector2(point.x / camera->scale - camera->halfWidth,
+                                          camera->halfHeight - point.y / camera->scale);
+    }
 
-        projectionMat[0] = 2.0f / (r - l);
+    static void GetProjectionMat(const Camera* camera, float* projectionMat) {
+        projectionMat[0] = 1 / camera->halfWidth;
         projectionMat[1] = 0.0f;
         projectionMat[2] = 0.0f;
         projectionMat[3] = 0.0f;
 
         projectionMat[4] = 0.0f;
-        projectionMat[5] = 2.0f / (t - b);
+        projectionMat[5] = 1 / camera->halfHeight;
         projectionMat[6] = 0.0f;
         projectionMat[7] = 0.0f;
 
@@ -60,106 +45,112 @@ namespace Phyvis {
         projectionMat[10] = 0.0f;
         projectionMat[11] = 0.0f;
 
-        projectionMat[12] = - (r + l) / (r - l);
-        projectionMat[13] = - (t + b) / (t - b);
+        projectionMat[12] = -camera->center.x / camera->halfWidth;
+        projectionMat[13] = -camera->center.y / camera->halfHeight;
         projectionMat[14] = 0.0f;
         projectionMat[15] = 1.0f;
     }
 
 
-    inline void SetupImGuiStyle( bool bStyleDark_, float alpha_  )
-    {
+    // Keep UI layout and camera framing in the same logical pixels on scaled displays.
+    static const float toolbarHeight = 56;
+    static const float statusHeight = 38;
+    static const ImGuiWindowFlags panelFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove
+        | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse;
+    static const ImVec4 accent = ImColor(90, 220, 196);
+    static const ImVec4 subdued = ImColor(157, 175, 195);
+    static const ImVec4 surface = ImColor(26, 34, 46);
+    static const ImVec4 divider = ImColor(52, 65, 82);
+    static ImFont* headingFont;
+    static ImFont* labelFont;
+
+    static float InspectorWidth(const Context* context, float width) {
+        return context->showInspector ? ftMin(356, ftMax(320, width * 0.27f)) : 0;
+    }
+
+    static void SetupImGuiStyle() {
         ImGuiStyle& style = ImGui::GetStyle();
-        
-        style.Alpha = 1.0f;
-        style.FrameRounding = 3.0f;
-        style.Colors[ImGuiCol_Text]                  = ImVec4(0.80f, 0.80f, 0.80f, 1.00f);
-        style.Colors[ImGuiCol_TextDisabled]          = ImVec4(0.60f, 0.60f, 0.60f, 1.00f);
-        style.Colors[ImGuiCol_WindowBg]              = ImVec4(0.94f, 0.94f, 0.94f, 0.6f);
-        style.Colors[ImGuiCol_ChildWindowBg]         = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-        style.Colors[ImGuiCol_PopupBg]               = ImVec4(1.00f, 1.00f, 1.00f, 0.94f);
-        style.Colors[ImGuiCol_Border]                = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
-        style.Colors[ImGuiCol_BorderShadow]          = ImVec4(1.00f, 1.00f, 1.00f, 0.10f);
-        style.Colors[ImGuiCol_FrameBg]               = ImVec4(1.00f, 1.00f, 1.00f, 0.94f);
-        style.Colors[ImGuiCol_FrameBgHovered]        = ImVec4(0.26f, 0.59f, 0.98f, 0.40f);
-        style.Colors[ImGuiCol_FrameBgActive]         = ImVec4(0.26f, 0.59f, 0.98f, 0.67f);
-        style.Colors[ImGuiCol_TitleBg]               = ImVec4(0.96f, 0.96f, 0.96f, 0.00f);
-        style.Colors[ImGuiCol_TitleBgCollapsed]      = ImVec4(1.00f, 1.00f, 1.00f, 0.51f);
-        style.Colors[ImGuiCol_TitleBgActive]         = ImVec4(0.3f, 0.3f, 0.3f, 0.00f);
-        style.Colors[ImGuiCol_MenuBarBg]             = ImVec4(0.3f, 0.3f, 0.3f, 1.00f);
-        style.Colors[ImGuiCol_ScrollbarBg]           = ImVec4(0.98f, 0.98f, 0.98f, 0.53f);
-        style.Colors[ImGuiCol_ScrollbarGrab]         = ImVec4(0.69f, 0.69f, 0.69f, 1.00f);
-        style.Colors[ImGuiCol_ScrollbarGrabHovered]  = ImVec4(0.59f, 0.59f, 0.59f, 1.00f);
-        style.Colors[ImGuiCol_ScrollbarGrabActive]   = ImVec4(0.49f, 0.49f, 0.49f, 1.00f);
-        style.Colors[ImGuiCol_ComboBg]               = ImVec4(0.86f, 0.86f, 0.86f, 0.99f);
-        style.Colors[ImGuiCol_CheckMark]             = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
-        style.Colors[ImGuiCol_SliderGrab]            = ImVec4(0.24f, 0.52f, 0.88f, 1.00f);
-        style.Colors[ImGuiCol_SliderGrabActive]      = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
-        style.Colors[ImGuiCol_Button]                = ImVec4(0.169f, 0.222f, 0.249f, 1.00f);
-        style.Colors[ImGuiCol_ButtonHovered]         = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
-        style.Colors[ImGuiCol_ButtonActive]          = ImVec4(0.06f, 0.53f, 0.98f, 1.00f);
-        style.Colors[ImGuiCol_Header]                = ImVec4(0.26f, 0.59f, 0.98f, 0.31f);
-        style.Colors[ImGuiCol_HeaderHovered]         = ImVec4(0.26f, 0.59f, 0.98f, 0.80f);
-        style.Colors[ImGuiCol_HeaderActive]          = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
-        style.Colors[ImGuiCol_Column]                = ImVec4(0.39f, 0.39f, 0.39f, 1.00f);
-        style.Colors[ImGuiCol_ColumnHovered]         = ImVec4(0.26f, 0.59f, 0.98f, 0.78f);
-        style.Colors[ImGuiCol_ColumnActive]          = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);
-        style.Colors[ImGuiCol_ResizeGrip]            = ImVec4(1.00f, 1.00f, 1.00f, 0.50f);
-        style.Colors[ImGuiCol_ResizeGripHovered]     = ImVec4(0.26f, 0.59f, 0.98f, 0.67f);
-        style.Colors[ImGuiCol_ResizeGripActive]      = ImVec4(0.26f, 0.59f, 0.98f, 0.95f);
-        style.Colors[ImGuiCol_CloseButton]           = ImVec4(0.59f, 0.59f, 0.59f, 0.50f);
-        style.Colors[ImGuiCol_CloseButtonHovered]    = ImVec4(0.98f, 0.39f, 0.36f, 1.00f);
-        style.Colors[ImGuiCol_CloseButtonActive]     = ImVec4(0.98f, 0.39f, 0.36f, 1.00f);
-        style.Colors[ImGuiCol_PlotLines]             = ImVec4(0.39f, 0.39f, 0.39f, 1.00f);
-        style.Colors[ImGuiCol_PlotLinesHovered]      = ImVec4(1.00f, 0.43f, 0.35f, 1.00f);
-        style.Colors[ImGuiCol_PlotHistogram]         = ImVec4(0.90f, 0.70f, 0.00f, 1.00f);
-        style.Colors[ImGuiCol_PlotHistogramHovered]  = ImVec4(1.00f, 0.60f, 0.00f, 1.00f);
-        style.Colors[ImGuiCol_TextSelectedBg]        = ImVec4(0.26f, 0.59f, 0.98f, 0.35f);
-        style.Colors[ImGuiCol_ModalWindowDarkening]  = ImVec4(0.40f, 0.40f, 0.40f, 0.35f);
+        style.WindowPadding = ImVec2(16, 14);
+        style.FramePadding = ImVec2(8, 5);
+        style.ItemSpacing = ImVec2(8, 7);
+        style.ItemInnerSpacing = ImVec2(7, 5);
+        style.WindowRounding = 5;
+        style.FrameRounding = 4;
+        style.ScrollbarSize = 12;
+        style.ScrollbarRounding = 6;
+        style.GrabMinSize = 10;
+        style.GrabRounding = 3;
 
-        if( bStyleDark_ )
-        {
-            for (int i = 0; i <= ImGuiCol_COUNT; i++)
-            {
-                ImVec4& col = style.Colors[i];
-                float H, S, V;
-                ImGui::ColorConvertRGBtoHSV( col.x, col.y, col.z, H, S, V );
+        ImVec4* colors = style.Colors;
+        colors[ImGuiCol_Text] = ImColor(232, 239, 248);
+        colors[ImGuiCol_TextDisabled] = subdued;
+        colors[ImGuiCol_WindowBg] = surface;
+        colors[ImGuiCol_ChildWindowBg] = surface;
+        colors[ImGuiCol_PopupBg] = ImColor(32, 42, 56);
+        colors[ImGuiCol_Border] = divider;
+        colors[ImGuiCol_BorderShadow] = ImColor(0, 0, 0, 0);
+        colors[ImGuiCol_TitleBg] = colors[ImGuiCol_TitleBgActive] = ImColor(40, 54, 71);
+        colors[ImGuiCol_TitleBgCollapsed] = surface;
+        colors[ImGuiCol_MenuBarBg] = surface;
+        colors[ImGuiCol_FrameBg] = ImColor(15, 22, 32);
+        colors[ImGuiCol_FrameBgHovered] = ImColor(36, 58, 74);
+        colors[ImGuiCol_FrameBgActive] = ImColor(38, 69, 83);
+        colors[ImGuiCol_ComboBg] = colors[ImGuiCol_PopupBg];
+        colors[ImGuiCol_Button] = ImColor(45, 59, 77);
+        colors[ImGuiCol_ButtonHovered] = ImColor(58, 80, 101);
+        colors[ImGuiCol_ButtonActive] = ImColor(38, 87, 92);
+        colors[ImGuiCol_Header] = ImColor(39, 57, 73);
+        colors[ImGuiCol_HeaderHovered] = ImColor(46, 76, 92);
+        colors[ImGuiCol_HeaderActive] = ImColor(39, 94, 96);
+        colors[ImGuiCol_CheckMark] = colors[ImGuiCol_SliderGrab] = accent;
+        colors[ImGuiCol_SliderGrabActive] = ImColor(153, 245, 227);
+        colors[ImGuiCol_TextSelectedBg] = ImColor(38, 105, 118);
+        colors[ImGuiCol_Column] = colors[ImGuiCol_ScrollbarBg] = divider;
+        colors[ImGuiCol_ScrollbarGrab] = ImColor(83, 103, 126);
+        colors[ImGuiCol_ScrollbarGrabHovered] = colors[ImGuiCol_ScrollbarGrabActive] = subdued;
+        colors[ImGuiCol_PlotLines] = accent;
+        colors[ImGuiCol_PlotLinesHovered] = ImColor(255, 192, 118);
+        colors[ImGuiCol_ModalWindowDarkening] = ImColor(4, 8, 17, 164);
 
-                if( S < 0.1f )
-                {
-                V = 1.0f - V;
-                }
-                ImGui::ColorConvertHSVtoRGB( H, S, V, col.x, col.y, col.z );
-                if( col.w < 1.00f )
-                {
-                    col.w *= alpha_;
-                }
-            }
-        }
-        else
-        {
-            for (int i = 0; i <= ImGuiCol_COUNT; i++)
-            {
-                ImVec4& col = style.Colors[i];
-                if( col.w < 1.00f )
-                {
-                    col.x *= alpha_;
-                    col.y *= alpha_;
-                    col.z *= alpha_;
-                    col.w *= alpha_;
-                }
-            }
-        }
+        // Use the system font when installed. The embedded ImGui font is the fallback.
+        ImFontAtlas* fonts = ImGui::GetIO().Fonts;
+        const char* windows = std::getenv("WINDIR");
+        auto loadFont = [fonts, windows](const char* filename, float size) -> ImFont* {
+            if (!windows) return nullptr;
+            std::string path = std::string(windows) + "/Fonts/" + filename;
+            FILE* file = fopen(path.c_str(), "rb");
+            if (!file) return nullptr;
+            fclose(file);
+            return fonts->AddFontFromFileTTF(path.c_str(), size);
+        };
+        if (!loadFont("segoeui.ttf", 17)) fonts->AddFontDefault();
+        labelFont = loadFont("seguisb.ttf", 17);
+        headingFont = loadFont("seguisb.ttf", 23);
+    }
+
+    static void SectionTitle(const char* text) {
+        ImGui::Spacing();
+        ImGui::PushFont(labelFont);
+        ImGui::TextColored(accent, "%s", text);
+        ImGui::PopFont();
+        ImGui::Separator();
+    }
+
+    static void BeginAccentButton() {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImColor(9, 36, 38));
+        ImGui::PushStyleColor(ImGuiCol_Button, accent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImColor(125, 236, 215));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImColor(65, 201, 177));
     }
 
 	static void InitStyle(Style* style) {
-		style->bodyColors[Entity::BODY_TYPE_STATIC] = { 0.5f, 0.04f, 0.0f, 1.0f };
-		style->bodyColors[Entity::BODY_TYPE_KINEMATIC] = { 0.35f, 0.57f, 0.35f, 1.0f };
-		style->bodyColors[Entity::BODY_TYPE_DYNAMIC] = { 0.32f, 0.62f, 0.84f, 1.0f };
-		style->gridColor = { 0.16f, 0.29f, 0.35f, 1.0f };
+        style->bodyColors[Entity::BODY_TYPE_STATIC] = { 0.98f, 0.69f, 0.39f, 1 };
+        style->bodyColors[Entity::BODY_TYPE_KINEMATIC] = { 0.74f, 0.61f, 1, 1 };
+        style->bodyColors[Entity::BODY_TYPE_DYNAMIC] = { 0.33f, 0.78f, 0.98f, 1 };
+        style->gridColor = { 0.14f, 0.19f, 0.25f, 1 };
 
-		style->hightlightColors[Style::HIGHLIGHT_COLOR_SELECT_BODY] = { 0.87f, 0.46f, 0.03f, 1.0f };
-		style->hightlightColors[Style::HIGHLIGHT_COLOR_HOVER_BODY] = { 0.4f, 0.4f, 0.4f, 0.4f };
+        style->hightlightColors[Style::HIGHLIGHT_COLOR_SELECT_BODY] = { 0.32f, 0.92f, 0.77f, 0.55f };
+        style->hightlightColors[Style::HIGHLIGHT_COLOR_HOVER_BODY] = { 0.45f, 0.78f, 1, 0.24f };
 		style->hightlightColors[Style::HIGHLIGHT_COLOR_JOINT_BODY_A] = { 1.0f, 0.0f, 0.0f, 0.7f };
 		style->hightlightColors[Style::HIGHLIGHT_COLOR_JOINT_BODY_B] = { 0.0f, 1.0f, 0.0f, 0.7f };
 
@@ -191,284 +182,346 @@ namespace Phyvis {
         context->toolsConfig.shapeType = Entity::SHAPE_TYPE_CIRCLE;
 		context->toolsConfig.bodyType = Entity::BODY_TYPE_DYNAMIC;
 		context->toolsConfig.jointType = Entity::JOINT_TYPE_HINGE;
-        context->controlsConfig.isRunning = false;
-        context->controlsConfig.isPlaying = false;
+        context->startPaused = false;
         context->selectedBodies.init(128);
 
-		context->editorState = EDITOR_STATE_EDIT_BODY;
-		
-		context->faltonInfo.selectedColliders.init(128);
+        context->faltonInfo.selectedColliders.init(128);
 		context->selectedJoint = -1;
 
 		context->camera.center = { 0, 0 };
 		context->camera.scale = 100;
+        context->camera.fitRequested = true;
 
 		context->window = window;
 
 		context->gridSize = 1;
 
-        SetupImGuiStyle(false, 0.4);
+        SetupImGuiStyle();
+    }
+
+    static bool IsSimulating(EditorState state) {
+        return state == EDITOR_STATE_SIMULATION_RUNNING || state == EDITOR_STATE_SIMULATION_PAUSED;
+    }
+
+    static void ShutdownFalton(Context* context) {
+        // Inspector selections point into the runtime world.
+        context->faltonInfo.selectedColliders.removeAll();
+        context->physicsSystem.shutdown();
     }
 
     void Cleanup(Context* context) {
+        if (IsSimulating(context->editorState)) ShutdownFalton(context);
         Render::Cleanup(&context->renderContext);
-		Entity::Cleanup(&context->database);;
+		Entity::Cleanup(&context->database);
 		Overlay::Cleanup();
         context->selectedBodies.cleanup();
 		context->faltonInfo.selectedColliders.cleanup();
     }
 
-    void MenuBarGUI(Context* context) {
-        
-        bool isOpenProject = false;
-        bool isSaveProject = false;
+    static bool OverCanvas(Context* context);
 
-        if (ImGui::BeginMainMenuBar()) {
-            if (ImGui::BeginMenu("Project")) {
-                if (ImGui::MenuItem("New")) {
-                    Entity::Cleanup(&context->database);
-                    Entity::Init(&context->database);
+    static bool ShortcutsEnabled() {
+        return !ImGui::GetIO().WantCaptureKeyboard && !ImGui::IsAnyItemActive()
+            && GImGui->OpenPopupStack.Size == 0;
+    }
+
+    static void Hint(const char* message) {
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", message);
+    }
+
+    static void BeginPanel(const char* id, ImVec2 pos, ImVec2 size, ImVec2 padding) {
+        ImGui::SetNextWindowPos(pos, ImGuiSetCond_Always);
+        ImGui::SetNextWindowSize(size, ImGuiSetCond_Always);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padding);
+        ImGui::Begin(id, nullptr, panelFlags | ImGuiWindowFlags_NoScrollbar);
+    }
+
+    static void EndPanel() {
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+    }
+
+    static bool MenuButton(const char* label, float width) {
+        const bool clicked = ImGui::Button(label, ImVec2(width, 32));
+        const ImVec2 p = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(p.x - 18, p.y - 18),
+            ImVec2(p.x - 10, p.y - 18), ImVec2(p.x - 14, p.y - 14), ImColor(subdued));
+        return clicked;
+    }
+
+    static const char* toolNames[] = { "Select", "Add body", "Add collider", "Edit joint", "Add joint", "Pan" };
+
+    static void SelectTool(Context* context, ToolType tool) {
+        static const EditorState states[] = {
+            EDITOR_STATE_EDIT_BODY, EDITOR_STATE_ADD_BODY, EDITOR_STATE_ADD_COLLIDER,
+            EDITOR_STATE_EDIT_JOINT, EDITOR_STATE_ADD_JOINT, EDITOR_STATE_MOVE_CAMERA
+        };
+        context->toolsConfig.toolType = tool;
+        context->editorState = states[tool];
+        context->selectedJoint = -1;
+    }
+
+    bool ToolsGUI(ToolsConfig* config) {
+        ImGui::PushItemWidth(176);
+        ImGui::Combo("Shape", (int*)&config->shapeType, Entity::SHAPE_TYPE_LABELS, Entity::SHAPE_TYPE_TOTAL);
+        ImGui::Combo("Body", (int*)&config->bodyType, Entity::BODY_TYPE_LABELS, Entity::BODY_TYPE_TOTAL);
+        ImGui::Combo("Joint", (int*)&config->jointType, Entity::JOINT_TYPE_LABELS, Entity::JOINT_TYPE_TOTAL);
+        ImGui::PopItemWidth();
+        ImGui::Separator();
+        for (int i = 0; i < TOOL_TYPE_TOTAL; ++i) {
+            if (i % 2) ImGui::SameLine();
+            const bool selected = config->toolType == i;
+            if (selected) ImGui::PushStyleColor(ImGuiCol_Text, accent);
+            const bool clicked = ImGui::Button(toolNames[i], ImVec2(118, 30));
+            if (selected) ImGui::PopStyleColor();
+            if (clicked) {
+                config->toolType = (ToolType)i;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void OpenScene(Context* context, const char* name = nullptr) {
+        context->selectedBodies.removeAll();
+        SelectTool(context, TOOL_TYPE_SELECT);
+        context->showConfig = true;
+        Entity::Cleanup(&context->database);
+        Entity::Init(&context->database);
+        if (name) {
+            const std::string path = std::string("./demo/") + name + ".pvs";
+            Entity::Load(&context->database, path.c_str());
+        }
+        snprintf(context->projectName, sizeof(context->projectName), "%s", name ? name : "NewProject");
+        context->camera.fitRequested = true;
+    }
+
+    static void ProjectDialogs(Context* context, bool save) {
+        static std::vector<std::string> projects;
+        static int selected = 0;
+        if (context->openProject) {
+            context->openProject = false;
+            projects.clear();
+            selected = 0;
+            if (DIR* dir = opendir("./demo")) {
+                while (dirent* entry = readdir(dir)) {
+                    std::string name(entry->d_name);
+                    const size_t dot = name.rfind('.');
+                    if (dot > 0 && dot < sizeof(context->projectName) && name.substr(dot) == ".pvs")
+                        projects.push_back(name);
                 }
-                if (ImGui::MenuItem("Open"))
-                    isOpenProject = true;
-                if (ImGui::MenuItem("Save")) 
-                    isSaveProject = true;
-                ImGui::EndMenu();
+                closedir(dir);
             }
-            ImGui::EndMainMenuBar();
-        }
-        ImGui::SetNextWindowPosCenter();
-
-        static char (*projectNames)[128] = nullptr;
-        static int projectCount = 0;
-
-        if (isOpenProject) {
-            projectCount = 0;
+            std::sort(projects.begin(), projects.end());
             ImGui::OpenPopup("Open Project");
-            DIR *dir = opendir("./demo");
-            for (dirent* ent = readdir(dir); ent!= NULL; ent = readdir(dir)) {
-                char* dotPosition = strchr(ent->d_name, '.');
-                if (dotPosition == NULL) continue;
-                char* extension = dotPosition + 1;
-                if (strcmp(extension, "pvs") == 0) ++projectCount;
-            }
-            closedir(dir);
-
-            if (projectNames != NULL) free(projectNames);
-            projectNames = (char (*)[128])malloc(sizeof(*projectNames) * projectCount);
-            projectCount = 0;
-            dir = opendir("./demo");
-            for (dirent* ent = readdir(dir); ent!= NULL; ent = readdir(dir)) {
-                char* dotPosition = strchr(ent->d_name, '.');
-                if (dotPosition == NULL) continue;
-                char* extension = dotPosition + 1;
-                if (strcmp(extension, "pvs") == 0) {
-                    strcpy(projectNames[projectCount], ent->d_name);
-                    ++projectCount;
-                } 
-            }
-            closedir(dir);
-
         }
-        if (ImGui::BeginPopupModal("Open Project", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::Text("Project List");
-            ImGui::Separator();
-            
-            ImGui::BeginChild("Project List", ImVec2(150, 150), true);
-            static int selectedProject = 0;
-            for (int i = 0; i < projectCount; ++i) {
-                if (ImGui::Selectable(projectNames[i], i == selectedProject)) {
-                    selectedProject = i;
+        ImGui::SetNextWindowPosCenter(ImGuiSetCond_Appearing);
+        if (ImGui::BeginPopupModal("Open Project", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            bool open = false;
+            ImGui::TextDisabled("Select a scene from the demo folder");
+            ImGui::BeginChild("Scenes", ImVec2(340, 232), true);
+            if (projects.empty()) ImGui::TextWrapped("No .pvs scenes found in ./demo.");
+            for (int i = 0; i < (int)projects.size(); ++i) {
+                if (ImGui::Selectable(projects[i].c_str(), i == selected,
+                    ImGuiSelectableFlags_DontClosePopups | ImGuiSelectableFlags_AllowDoubleClick)) {
+                    selected = i;
+                    open = ImGui::IsMouseDoubleClicked(0);
                 }
             }
             ImGui::EndChild();
-            if (ImGui::Button("Open")) {
-                Entity::Cleanup(&context->database);
-                Entity::Init(&context->database);
-                char filepath[128] = "./demo/";
-                strcat(filepath, projectNames[selectedProject]);
-				strcpy(context->projectName, projectNames[selectedProject]);
-				char* dotPosition = strchr(context->projectName, '.');
-				*dotPosition = '\0';
-                Entity::Load(&context->database, filepath);
-                ImGui::CloseCurrentPopup();
+            if (!projects.empty()) {
+                BeginAccentButton();
+                open |= ImGui::Button("Open", ImVec2(166, 32)) || ImGui::IsKeyPressed(GLFW_KEY_ENTER, false);
+                ImGui::PopStyleColor(4);
+                if (open) {
+                    const auto& file = projects[selected];
+                    OpenScene(context, file.substr(0, file.size() - 4).c_str());
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
             }
-            ImGui::SameLine();
-            if (ImGui::Button("Cancel")) { ImGui::CloseCurrentPopup();}
+            if (ImGui::Button("Cancel", ImVec2(166, 32)) || ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false))
+                ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
         }
 
-        if (isSaveProject) ImGui::OpenPopup("Save Project");
-        if (ImGui::BeginPopupModal("Save Project", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::InputText("Project Name", context->projectName, 128);
-            if (ImGui::Button("Save")) {
-				char filepath[128] = "./demo/";
-				strcat(filepath, context->projectName);
-				strcat(filepath, ".pvs");
-                Entity::Save(&context->database, filepath);
-                ImGui::CloseCurrentPopup();
+        static char name[sizeof(context->projectName)];
+        if (save) {
+            strcpy(name, context->projectName);
+            ImGui::OpenPopup("Save Project");
+        }
+        ImGui::SetNextWindowPosCenter(ImGuiSetCond_Appearing);
+        if (ImGui::BeginPopupModal("Save Project", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextDisabled("Project name");
+            ImGui::PushItemWidth(340);
+            ImGui::InputText("##name", name, sizeof(name));
+            ImGui::PopItemWidth();
+            if (name[0] && !strpbrk(name, "/\\:*?\"<>|")) {
+                BeginAccentButton();
+                if (ImGui::Button("Save", ImVec2(166, 32))) {
+                    const std::string path = std::string("./demo/") + name + ".pvs";
+                    Entity::Save(&context->database, path.c_str());
+                    strcpy(context->projectName, name);
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::PopStyleColor(4);
+                ImGui::SameLine();
+            } else {
+                ImGui::TextDisabled("Enter a valid file name.");
             }
-            ImGui::SameLine();
-            if (ImGui::Button("Cancel")) {
+            if (ImGui::Button("Cancel", ImVec2(166, 32)) || ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false))
                 ImGui::CloseCurrentPopup();
-            }
             ImGui::EndPopup();
         }
-        
     }
 
-    ControlsConfig::Event ControlsGUI(ControlsConfig* config) {
-
-        static const ImVec2 buttonSize = ImVec2(50.0 , 15.0);
-        static const ImColor buttonDisabledColor = ImColor(200,200,200);
-        static const ImColor buttonActiveColor = ImColor(200, 10, 10);
-        static const char* runActive = "Restart";
-        static const char* runDeactive = "Start";
-        static const char* playActive  = "Pause";
-        static const char* playDeactive = "Play";
-
-        bool* running = &(config->isRunning);
-        bool* playing = &(config->isPlaying);
-        ControlsConfig::Event event = ControlsConfig::EVENT_NONE;
-        
-        ImGuiWindowFlags window_flags = 0;
-        window_flags |= ImGuiWindowFlags_NoTitleBar;
-        window_flags |= ImGuiWindowFlags_NoResize;
-        window_flags |= ImGuiWindowFlags_NoMove;
-        window_flags |= ImGuiWindowFlags_NoScrollbar;
-        window_flags |= ImGuiWindowFlags_NoCollapse;
-        ImGui::SetNextWindowPosCenterH(20, ImGuiSetCond_Always);
-        ImGui::Begin("Play", nullptr, window_flags);
-
-        const char* runText = runDeactive;
-        if (*running) runText = runActive;
-
-        const char* playText = playDeactive;
-        if (*playing) playText = playActive;
-
-        const char* stopText = "Stop";
-
-        if (ImGui::Button(runText, buttonSize)) {
-            if (*running) event = ControlsConfig::EVENT_RESTART;
-            else event = ControlsConfig::EVENT_START;
-            *running = true;
+    void ControlsGUI(Context* context) {
+        const bool active = IsSimulating(context->editorState);
+        const bool playing = context->editorState == EDITOR_STATE_SIMULATION_RUNNING;
+        const char* label = !active ? "    Play" : (playing ? "    Pause" : "    Resume");
+        BeginAccentButton();
+        const bool toggle = ImGui::Button(label, ImVec2(94, 32))
+            || (ShortcutsEnabled() && ImGui::IsKeyPressed(GLFW_KEY_SPACE, false));
+        ImGui::PopStyleColor(4);
+        const ImVec2 start = ImGui::GetItemRectMin();
+        const float x = start.x + (94 - ImGui::CalcTextSize(label).x) / 2 - 2;
+        const float y = start.y + 16;
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImU32 ink = ImColor(9, 36, 38);
+        if (playing) {
+            draw->AddRectFilled(ImVec2(x, y - 5), ImVec2(x + 3, y + 5), ink);
+            draw->AddRectFilled(ImVec2(x + 6, y - 5), ImVec2(x + 9, y + 5), ink);
+        } else {
+            draw->AddTriangleFilled(ImVec2(x, y - 6), ImVec2(x + 10, y), ImVec2(x, y + 6), ink);
         }
-
-        bool changeColor = false;
-        ImGui::PushID(1);
-        if (!*running) {
-            changeColor = true;
-            ImGui::PushStyleColor(ImGuiCol_Button, buttonDisabledColor);
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, buttonDisabledColor);
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, buttonDisabledColor);
-        }
-        ImGui::SameLine();
-        if (ImGui::Button(playText, buttonSize)) {
-            if (*running) {
-                event = ControlsConfig::EVENT_PLAY;
-                *playing = !*playing;
+        Hint("Space to play or pause");
+        if (toggle) {
+            if (!active) {
+                InitFalton(context);
+                context->showConfig = false;
+                context->editorState = context->startPaused ? EDITOR_STATE_SIMULATION_PAUSED
+                                                           : EDITOR_STATE_SIMULATION_RUNNING;
+            } else {
+                context->editorState = playing ? EDITOR_STATE_SIMULATION_PAUSED
+                                               : EDITOR_STATE_SIMULATION_RUNNING;
             }
         }
 
+        const ImGuiButtonFlags disabled = active ? 0 : ImGuiButtonFlags_Disabled;
+        if (!active) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.45f);
         ImGui::SameLine();
-        if (ImGui::Button(stopText, buttonSize)) {
-            event = ControlsConfig::EVENT_STOP;
-            *running = false;
-            *playing = false;
+        if (ImGui::ButtonEx("Restart", ImVec2(84, 32), disabled)) {
+            ShutdownFalton(context);
+            InitFalton(context);
         }
-
-        if (changeColor) ImGui::PopStyleColor(3);
-        ImGui::PopID();
-        ImGui::End();
-        
-        return event;
+        ImGui::SameLine();
+        if (ImGui::ButtonEx("Stop", ImVec2(66, 32), disabled)) {
+            ShutdownFalton(context);
+            SelectTool(context, TOOL_TYPE_SELECT);
+            context->showConfig = true;
+        }
+        if (!active) ImGui::PopStyleVar();
     }
 
-    bool ToolsButton(const char* label, bool isSelected) {
-		float buttonWidth = ImGui::GetWindowWidth() / 3;
-		buttonWidth = max(buttonWidth, 80);
-        static const ImVec2 buttonSize = ImVec2(buttonWidth, 0);
-        static const ImColor activeColor = ImColor(144, 164, 174);
-        static const ImColor unactiveColor = ImColor(38, 50, 56);
-        static const ImColor hoveredColor = ImColor(69, 90, 100);
-
-        ImColor buttonColor = unactiveColor;
-        if (isSelected) buttonColor = activeColor;
-        ImGui::PushStyleColor(ImGuiCol_Button, buttonColor);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hoveredColor);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, activeColor);
-        bool isClicked = ImGui::Button(label, buttonSize);
-        ImGui::PopStyleColor(3);
-        return isClicked;
+    static void EmptySceneGUI(Context* context, ImVec2 size) {
+        const float x = (size.x - InspectorWidth(context, size.x) - 344) / 2;
+        const float y = (size.y + toolbarHeight - statusHeight - 208) / 2;
+        ImGui::SetNextWindowPos(ImVec2(x, y));
+        ImGui::SetNextWindowSize(ImVec2(344, 208));
+        ImGui::Begin("##Welcome", nullptr, panelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_ShowBorders);
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec2 p = ImGui::GetWindowPos();
+        draw->AddCircleFilled(ImVec2(p.x + 154, p.y + 43), 18, ImColor(86, 193, 245), 32);
+        draw->AddRectFilled(ImVec2(p.x + 177, p.y + 31), ImVec2(p.x + 207, p.y + 61),
+                            ImColor(255, 181, 104), 4);
+        draw->AddLine(ImVec2(p.x + 116, p.y + 66), ImVec2(p.x + 228, p.y + 66), ImColor(accent), 2);
+        ImGui::PushFont(headingFont);
+        const char* title = "Empty scene";
+        ImGui::SetCursorPos(ImVec2((344 - ImGui::CalcTextSize(title).x) / 2, 81));
+        ImGui::TextUnformatted(title);
+        ImGui::PopFont();
+        const char* message = "Explore a demo or create your first body.";
+        ImGui::SetCursorPos(ImVec2((344 - ImGui::CalcTextSize(message).x) / 2, 112));
+        ImGui::TextDisabled("%s", message);
+        ImGui::SetCursorPos(ImVec2(24, 151));
+        BeginAccentButton();
+        if (ImGui::Button("Open project", ImVec2(144, 34))) context->openProject = true;
+        ImGui::PopStyleColor(4);
+        ImGui::SameLine();
+        if (ImGui::Button("Add body", ImVec2(144, 34))) SelectTool(context, TOOL_TYPE_ADD_BODY);
+        ImGui::End();
     }
 
-    bool ToolsGUI(float positionX, float positionY, ToolsConfig* config) {
+    void MenuBarGUI(Context* context) {
+        const ImGuiIO& io = ImGui::GetIO();
+        const float width = io.DisplaySize.x;
+        const bool editing = !IsSimulating(context->editorState);
+        const bool shortcuts = ShortcutsEnabled();
+        if (editing && shortcuts && ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false))
+            SelectTool(context, TOOL_TYPE_SELECT);
 
-        bool isCloseGUI = false;
-
-        ImGui::SetNextWindowPos(ImVec2(positionX, positionY),ImGuiSetCond_Always);
-        ImGui::Begin("Tools");
-
-		ImGui::Text("Shape Type");
-		Entity::ShapeType* pShapeType = &config->shapeType;
-		for (int i = 0; i < Entity::SHAPE_TYPE_TOTAL; ++i) {
-			ImGui::RadioButton(Entity::SHAPE_TYPE_LABELS[i], (int*)pShapeType, i);
-			if (i % 3 != 2 && i != Entity::SHAPE_TYPE_TOTAL - 1)ImGui::SameLine();
-		}
-		ImGui::Separator();
-
-		ImGui::Text("Body Type");
-		Entity::BodyType* pBodyType = &config->bodyType;
-		for (int i = 0; i < Entity::BODY_TYPE_TOTAL; ++i) {
-			ImGui::RadioButton(Entity::BODY_TYPE_LABELS[i], (int*)pBodyType, i);
-			if (i % 3 != 2 && i != Entity::BODY_TYPE_TOTAL - 1)ImGui::SameLine();
-		}
-		ImGui::Separator();
-
-		ImGui::Text("Joint Type");
-		Entity::JointType* pJointType = &config->jointType;
-		for (int i = 0; i < Entity::JOINT_TYPE_TOTAL; ++i) {
-			ImGui::RadioButton(Entity::JOINT_TYPE_LABELS[i], (int*)pJointType, i);
-			if (i % 3 != 2 && i != Entity::JOINT_TYPE_TOTAL - 1) ImGui::SameLine();
-		}
-		ImGui::Separator();
-
-        if (ToolsButton("Select", config->toolType == TOOL_TYPE_SELECT)) {
-            config->toolType = TOOL_TYPE_SELECT;
-            config->selectMode = SELECT_MODE_SELECT;
-            isCloseGUI = true;
+        BeginPanel("##Toolbar", ImVec2(0, 0), ImVec2(width, toolbarHeight), ImVec2(16, 12));
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->AddLine(ImVec2(0, toolbarHeight - 1), ImVec2(width, toolbarHeight - 1), ImColor(divider));
+        if (width >= 900) {
+            const ImVec2 a(21, 33), b(32, 19), c(43, 35);
+            draw->AddLine(a, b, ImColor(accent), 3);
+            draw->AddLine(b, c, ImColor(accent), 3);
+            draw->AddCircleFilled(a, 5, ImColor(accent));
+            draw->AddCircleFilled(b, 5, ImColor(accent));
+            draw->AddCircleFilled(c, 5, ImColor(255, 183, 105));
+            ImGui::PushFont(headingFont);
+            ImGui::SetCursorPos(ImVec2(57, 16));
+            ImGui::TextUnformatted("Phyvis");
+            ImGui::PopFont();
+            ImGui::SetCursorPos(ImVec2(142, 12));
         }
-		ImGui::SameLine();
-        if (ToolsButton("Add Body", config->toolType == TOOL_TYPE_ADD_BODY)) {
-            config->toolType = TOOL_TYPE_ADD_BODY;
-			isCloseGUI = true;
-        }
-		ImGui::SameLine();
-		if (ToolsButton("Add Collider", config->toolType == TOOL_TYPE_ADD_COLLIDER)) {
-			config->toolType = TOOL_TYPE_ADD_COLLIDER;
-			isCloseGUI = true;
-		}
 
-		if (ToolsButton("Edit Joint", config->toolType == TOOL_TYPE_EDIT_JOINT)) {
-			config->toolType = TOOL_TYPE_EDIT_JOINT;
-			isCloseGUI = true;
-		}
-		ImGui::SameLine();
-        if (ToolsButton("Add Joint", config->toolType == TOOL_TYPE_ADD_JOINT)) {
-            config->toolType = TOOL_TYPE_ADD_JOINT;
-			isCloseGUI = true;
+        if (MenuButton("Project    ", 88)) ImGui::OpenPopup("Project menu");
+        ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, toolbarHeight - 4));
+        bool save = false;
+        if (ImGui::BeginPopup("Project menu")) {
+            if (ImGui::MenuItem("New", nullptr, false, editing)) OpenScene(context);
+            if (ImGui::MenuItem("Open", "Ctrl+O", false, editing)) context->openProject = true;
+            save = ImGui::MenuItem("Save");
+            if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
         }
-		ImGui::SameLine();
-        if (ToolsButton("Move Camera", config->toolType == TOOL_TYPE_MOVE_CAMERA)) {
-			config->toolType = TOOL_TYPE_MOVE_CAMERA;
-			isCloseGUI = true;
+        ImGui::SameLine();
+        if (editing) {
+            const bool middleClick = OverCanvas(context) && !io.MouseDownOwned[2] && ImGui::IsMouseReleased(2)
+                && io.MouseDragMaxDistanceSqr[2] < io.MouseDragThreshold * io.MouseDragThreshold;
+            const bool toolsClicked = MenuButton("Tools    ", 76);
+            if (toolsClicked || middleClick) ImGui::OpenPopup("Tools menu");
+            if (toolsClicked) ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, toolbarHeight - 4));
+            Hint("Middle-click in the scene to choose a tool");
+            if (ImGui::BeginPopup("Tools menu")) {
+                if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) ImGui::CloseCurrentPopup();
+                if (ToolsGUI(&context->toolsConfig)) {
+                    SelectTool(context, context->toolsConfig.toolType);
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
+            }
+            if (shortcuts && io.KeyCtrl && ImGui::IsKeyPressed(GLFW_KEY_O, false)) context->openProject = true;
         }
-        
-        ImVec2 parentWindowPos = ImGui::GetWindowPos();
-        ImVec2 parentWindowSize = ImGui::GetWindowSize();
-        ImGui::End();
-    
-        return isCloseGUI;
+        ImGui::SetCursorPos(ImVec2(width / 2 - 130, 12));
+        ControlsGUI(context);
+        ImGui::SetCursorPos(ImVec2(width - 220, 12));
+        if (ImGui::Button("Fit scene", ImVec2(94, 32)) ||
+            (shortcuts && ImGui::IsKeyPressed(GLFW_KEY_HOME, false))) context->camera.fitRequested = true;
+        Hint("Home to fit all bodies and joints");
+        ImGui::SameLine();
+        if (context->showInspector) ImGui::PushStyleColor(ImGuiCol_Text, accent);
+        const bool toggleInspector = ImGui::Button("Inspector", ImVec2(102, 32));
+        if (context->showInspector) ImGui::PopStyleColor();
+        if (toggleInspector) context->showInspector = !context->showInspector;
+        ProjectDialogs(context, save);
+        EndPanel();
+
+        if (!context->database.bodies.size && context->editorState == EDITOR_STATE_EDIT_BODY)
+            EmptySceneGUI(context, io.DisplaySize);
     }
 
     static void ImGui_InputBitMask(const char* label, uint32* bitmask) {
@@ -478,9 +531,9 @@ namespace Phyvis {
             bool isBitOn = (*bitmask >> i) & 0x0001;
             ImGui::Checkbox(checkBoxLabel, &isBitOn);
             if (isBitOn)
-                *bitmask = (*bitmask) | (1 << i);
+                *bitmask = (*bitmask) | (1u << i);
             else
-                *bitmask = (*bitmask) & (~ (1 << i));
+                *bitmask = (*bitmask) & (~ (1u << i));
             
             if (i%8 != 7) ImGui::SameLine();
 
@@ -498,38 +551,63 @@ namespace Phyvis {
 		return sumAABB;
 	}
 
-	static void ContextMenuGUI(Context* context, MouseInput mouseInput) {
-		float screenHeight = context->camera.halfHeight * 2 * context->camera.scale;
-		float screenWidth = context->camera.halfWidth * 2 * context->camera.scale;
-		ImGui::SetNextWindowPos(ImVec2(0, screenHeight - 30));
-		ImGui::SetNextWindowSize(ImVec2(screenWidth, 30));
-		ImGuiWindowFlags window_flags = 0;
-		window_flags |= ImGuiWindowFlags_NoTitleBar;
-		window_flags |= ImGuiWindowFlags_NoResize;
-		window_flags |= ImGuiWindowFlags_NoMove;
-		window_flags |= ImGuiWindowFlags_NoScrollbar;
-		window_flags |= ImGuiWindowFlags_NoCollapse;
-		ImGui::Begin("Context Menu", nullptr, window_flags);
-		ImGui::PushItemWidth(100);
-
-		static float s_gridSize = context->gridSize;
-		static float s_prevSize = context->gridSize;
-		static float s_currentSize = context->gridSize;
-		s_currentSize = context->gridSize; 
-		if (s_currentSize != s_prevSize) {
-			s_gridSize = s_currentSize;
-		}
-		ImGui::InputFloat("Grid Size", &s_gridSize);
-		if (s_gridSize > context->camera.halfWidth / 100) {
-			context->gridSize = s_gridSize;
-		}
-		s_prevSize = s_currentSize;
-		
-		ImGui::SameLine();
-		ImGui::Text("Mouse Pos : (%.03f, %.03f)", mouseInput.worldPos.x, mouseInput.worldPos.y);
-		ImGui::PopItemWidth();
-		ImGui::End();
-	}
+    static void StatusBarGUI(Context* context) {
+        const ImVec2 size = ImGui::GetIO().DisplaySize;
+        BeginPanel("##Status", ImVec2(0, size.y - statusHeight), ImVec2(size.x, statusHeight), ImVec2(16, 5));
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->AddLine(ImVec2(0, size.y - statusHeight), ImVec2(size.x, size.y - statusHeight), ImColor(divider));
+        const bool paused = context->editorState == EDITOR_STATE_SIMULATION_PAUSED;
+        const ImVec4 color = paused ? ImVec4(ImColor(255, 187, 105)) : accent;
+        const char* tool = toolNames[context->toolsConfig.toolType];
+        switch (context->editorState) {
+        case EDITOR_STATE_SIMULATION_RUNNING: tool = "Running"; break;
+        case EDITOR_STATE_SIMULATION_PAUSED: tool = "Paused"; break;
+        case EDITOR_STATE_TRANSLATE_BODY: tool = "Move"; break;
+        case EDITOR_STATE_ROTATE_BODY: tool = "Rotate"; break;
+        case EDITOR_STATE_COPY_BODY: tool = "Copy"; break;
+        case EDITOR_STATE_SWIPE_COPY: tool = "Swipe copy"; break;
+        default: break;
+        }
+        draw->AddCircleFilled(ImVec2(21, size.y - statusHeight / 2), 4, ImColor(color));
+        ImGui::SetCursorPos(ImVec2(35, 10));
+        ImGui::TextColored(color, "%s", tool);
+        if (!IsSimulating(context->editorState)) Hint("Esc to return to Select");
+        ImGui::SameLine(134);
+        ImGui::Text("%.19s%s", context->projectName, strlen(context->projectName) > 19 ? "..." : "");
+        Hint(context->projectName);
+        if (size.x >= 930) {
+            ImGui::SameLine(316);
+            const int bodies = context->database.bodies.size, joints = context->database.joints.size;
+            ImGui::TextDisabled("%d %s    %d %s", bodies, bodies == 1 ? "body" : "bodies",
+                                joints, joints == 1 ? "joint" : "joints");
+        }
+        if (size.x >= 1190) {
+            ImGui::SameLine(502);
+            if (OverCanvas(context)) {
+                const ImVec2 mouse = ImGui::GetIO().MousePos;
+                const ftVector2 point = ScreenToWorldSpace(&context->camera, { mouse.x, mouse.y });
+                ImGui::TextDisabled("X  %.2f     Y  %.2f", point.x, point.y);
+            } else {
+                ImGui::TextDisabled("Wheel to zoom    Middle-drag to pan");
+            }
+        }
+        ImGui::SetCursorPos(ImVec2(size.x - 346, 5));
+        ImGui::Checkbox("Grid", &context->showGrid);
+        ImGui::SameLine();
+        ImGui::PushItemWidth(72);
+        float spacing = context->gridSize;
+        if (ImGui::InputFloat("##Grid size", &spacing, 0, 0, 3) && spacing > 0 && std::isfinite(spacing))
+            context->gridSize = spacing;
+        Hint("Grid spacing in world units. Ctrl + wheel adjusts spacing.");
+        ImGui::PopItemWidth();
+        ImGui::SameLine();
+        ImGui::Checkbox("Guides", &context->showGuides);
+        Hint("Show body axes, joint symbols and contact markers");
+        ImGui::SameLine();
+        ImGui::TextDisabled("%.3g px/u", context->camera.scale);
+        Hint("Pixels per world unit. Use the wheel to zoom, middle-drag to pan.");
+        EndPanel();
+    }
 
 	static void EditJointGUI(Context* context, Entity::Joint* joint) {
 		if (ImGui::CollapsingHeader(joint->alias)) {
@@ -544,7 +622,7 @@ namespace Phyvis {
 				}
 				case Entity::JOINT_TYPE_DYNAMO: {
 					ImGui::InputFloat("Target Rate", &joint->dynamo.targetRate);
-					ImGui::InputFloat("Mas Torque", &joint->dynamo.maxTorque);
+					ImGui::InputFloat("Max Torque", &joint->dynamo.maxTorque);
 					break;
 				}
 				case Entity::JOINT_TYPE_PISTON: {
@@ -572,32 +650,27 @@ namespace Phyvis {
 			if (ImGui::Button("Delete")) {
 				Entity::DeleteJoint(&context->database, joint->jointID);
 				context->selectedJoint = -1;
+                if (context->toolsConfig.toolType == TOOL_TYPE_EDIT_JOINT)
+                    context->editorState = EDITOR_STATE_EDIT_JOINT;
 			}
 		}
 	}
 
     void BodyInfoGUI(Context* context) {
-
-        float screenWidth = context->camera.halfWidth * 2 * context->camera.scale;
-        ImGui::SetNextWindowPos(ImVec2(screenWidth - 400, 20), ImGuiSetCond_Always);
-        ImGui::Begin("Bodies");
-
-        ImGui::Text("Mass Edit");
-        ImGui::Separator();
-        
+        SectionTitle("Edit selected colliders");
         static bool s_changeFriction = false;
         static float s_massFriction = 0.0f;
-        ImGui::Checkbox("###Friction", &s_changeFriction); ImGui::SameLine();
+        ImGui::Checkbox("##EnableFriction", &s_changeFriction); ImGui::SameLine();
         ImGui::InputFloat("Friction", &s_massFriction);
 
         static bool s_changeRestitution = false;
         static float s_massRestitution = 0.0f;
-        ImGui::Checkbox("###Restitution", &s_changeRestitution); ImGui::SameLine();
+        ImGui::Checkbox("##EnableRestitution", &s_changeRestitution); ImGui::SameLine();
 		ImGui::InputFloat("Restitution", &s_massRestitution);
 		
 		static bool s_changeGroup = false;
         static int s_massGroup = 0.0f;
-        ImGui::Checkbox("###Group", &s_changeGroup); ImGui::SameLine();
+        ImGui::Checkbox("##EnableGroup", &s_changeGroup); ImGui::SameLine();
         ImGui::InputInt("Group", &s_massGroup);
 
         if (ImGui::Button("Apply")) {
@@ -617,11 +690,9 @@ namespace Phyvis {
         for (int i = 0; i < context->selectedBodies.getSize(); ++i) {
 			int bodyID = context->selectedBodies[i];
 			Entity::Body* body = Entity::GetBody(&context->database, bodyID);
-            char headerTitle[512];
-            char headerLabel[512];
-            strcpy(headerTitle, body->alias);
-            sprintf(headerLabel, "###Body%d", i);
-            strcat(headerTitle, headerLabel);
+            ImGui::PushID(bodyID);
+            char headerTitle[544];
+            snprintf(headerTitle, sizeof(headerTitle), "%s###Body%d", body->alias, bodyID);
             if (ImGui::CollapsingHeader(headerTitle)) {
                 ImGui::Combo("Body Type", (int*) &body->bodyType, 
                             Entity::BODY_TYPE_LABELS, (int)Entity::BODY_TYPE_TOTAL);
@@ -640,11 +711,12 @@ namespace Phyvis {
                 ImGui::InputFloat2("Velocity", (float*) &(body->velocity));
 				ImGui::InputFloat("Mass", &(body->mass));
 				ImGui::Checkbox("##setCenterOfMass", &body->isCustomCenterOfMass); ImGui::SameLine();
-				ImGui::InputFloat2("CenterOfMass", (float*)&body->centerOfMass);
+				ImGui::InputFloat2("Center of mass", (float*)&body->centerOfMass);
 
 				auto listCollider = [body](Entity::Collider* collider) {
+                    ImGui::PushID(collider);
 					if (ImGui::CollapsingHeader(collider->alias)) {
-						ImGui::PushItemWidth(0.35f * ImGui::GetWindowWidth());
+						ImGui::PushItemWidth(0.30f * ImGui::GetContentRegionAvailWidth());
 						ImGui::SliderFloat("##Friction", &collider->friction, 0.0f, 1.0f);
 						ImGui::SameLine();
 						ImGui::InputFloat("Friction", &collider->friction);
@@ -656,16 +728,16 @@ namespace Phyvis {
 
 						ImGui::InputInt("Group", (int*)&collider->group);
 
-						char maskHexString[7];
+						char maskHexString[11];
 						sprintf(maskHexString, "0x%x", collider->mask);
-						ImGui::InputText("Mask", maskHexString, 7,
+						ImGui::InputText("Mask", maskHexString, sizeof(maskHexString),
 							ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
 						sscanf(maskHexString, "0x%x", &collider->mask);
 						ImGui_InputBitMask("Mask", &collider->mask);
 
-						char categoryHexString[7];
+						char categoryHexString[11];
 						sprintf(categoryHexString, "0x%x", collider->category);
-						ImGui::InputText("Category", categoryHexString, 7,
+						ImGui::InputText("Category", categoryHexString, sizeof(categoryHexString),
 							ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
 						sscanf(categoryHexString, "0x%x", &collider->category);
 						ImGui_InputBitMask("Category", &collider->category);
@@ -699,47 +771,45 @@ namespace Phyvis {
 						}
 					}
 					
-					collider = collider->next;
+                    ImGui::PopID();
 				};
 				Entity::ForEveryColliderInBody(&context->database, bodyID, listCollider);
 
 				auto listJoint = [context](Entity::Joint* joint) {
 					EditJointGUI(context, joint);
 				};
-				Entity::ForEveryJointInBody(&context->database, bodyID, listJoint);
+                Entity::ForEveryJointInBody(&context->database, bodyID, listJoint);
             }
+            ImGui::PopID();
         }
-   
-        ImGui::End();
     }
 
-	static void JointInfoGUI(Context* context, Entity::Joint* joint) {
-		float screenWidth = context->camera.halfWidth * 2 * context->camera.scale;
-		ImGui::SetNextWindowPos(ImVec2(screenWidth - 350, 100), ImGuiSetCond_Always);
-		ImGui::Begin("Joint Info");
-		EditJointGUI(context, joint);
-		ImGui::End();
-	}
-
-	void FaltonInfoGUI(float screenWidth, float screenHeight, FaltonInfo* faltonInfo) {
-        ImGui::SetNextWindowPos(ImVec2(screenWidth - 600, 20), ImGuiSetCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(590, 2000));
-        ImGui::Begin("Falton Info");
-        ImGui::Text("Frame Count : %lld", faltonInfo->frameCount);
-        ImGui::Text("Max Duration : %.0f microseconds", faltonInfo->maxDuration);
-        int valueOffset = faltonInfo->frameCount % FaltonInfo::NUM_FRAMES_TO_RECORD;
-        ImGui::PlotLines("Lines", faltonInfo->frameTimes, FaltonInfo::NUM_FRAMES_TO_RECORD, 
-                        valueOffset, "avg 0.0", 0.0f, faltonInfo->maxDuration, ImVec2(580,150));
+    void FaltonInfoGUI(FaltonInfo* faltonInfo) {
+        SectionTitle("Simulation");
+        ImGui::Text("Frame   %ld", faltonInfo->frameCount);
+        constexpr int capacity = FaltonInfo::NUM_FRAMES_TO_RECORD;
+        const int count = faltonInfo->frameCount < capacity ? (int)faltonInfo->frameCount : capacity;
+        float total = 0;
+        for (int i = 0; i < count; ++i) total += faltonInfo->frameTimes[i];
+        ImGui::TextDisabled("Step time in microseconds");
+        ImGui::PlotLines("##Step times", faltonInfo->frameTimes, capacity, faltonInfo->frameCount % capacity,
+                         nullptr, 0, ftMax(1, faltonInfo->maxDuration), ImVec2(ImGui::GetContentRegionAvailWidth(), 90));
+        ImGui::Text("Average  %.1f     Peak  %.0f", count ? total / count : 0, faltonInfo->maxDuration);
+        Hint("Average over the last 100 frames and peak since playback started");
+        SectionTitle("Selection");
+        if (!faltonInfo->selectedColliders.getSize())
+            ImGui::TextDisabled("Drag over bodies to inspect them.");
 		for (int i = 0; i < faltonInfo->selectedColliders.getSize(); ++i) {
 			ftCollider* faltonCollider = faltonInfo->selectedColliders[i];
 			ftBody* body = faltonCollider->body;
 			Entity::Body* editorBody = (Entity::Body*) body->userdata;
-			char headerLabel[128];
+			ImGui::PushID(i);
 			if (ImGui::CollapsingHeader(editorBody->alias)) {
-				ImGui::InputFloat2("Position", (float*) &(body->transform.center));
-				ImGui::InputFloat3("Rotation (cos - sin - angle)", (float*)&body->transform.rotation);
+				ImGui::InputFloat2("Position", (float*) &(body->transform.center), 3);
+				ImGui::InputFloat3("Rotation", (float*)&body->transform.rotation, 2);
+                Hint("Cosine, sine and angle");
 				ImGui::InputFloat2("Velocity", (float*) &(body->velocity));
-				ImGui::InputFloat2("Angular Velocity", (float*)&body->angularVelocity);
+				ImGui::InputFloat("Angular Velocity", &body->angularVelocity);
 				ImGui::InputFloat2("Center of Mass", (float*) &(body->centerOfMass));
 				ImGui::InputInt("Body Type",(int*) &body->bodyType);
 				ImGui::InputInt("Activation State", (int*) &body->activationState);
@@ -747,40 +817,45 @@ namespace Phyvis {
 				ImGui::InputFloat("Inverse Mass", &body->inverseMass);
 				ImGui::InputFloat("Moment", &body->moment);
 				ImGui::InputFloat("Inverse Moment", &body->inverseMoment);
-				const auto listColliderInfo = [](ftCollider* collider) {
+				int colliderNumber = 0;
+                const auto listColliderInfo = [&colliderNumber](ftCollider* collider) {
 					char colliderHeaderLabel[128];
-					sprintf(colliderHeaderLabel, "Collider%04x", collider);
+					snprintf(colliderHeaderLabel, sizeof(colliderHeaderLabel), "Collider %d", ++colliderNumber);
+                    ImGui::PushID(collider);
 					if (ImGui::CollapsingHeader(colliderHeaderLabel)) {
 						ImGui::InputFloat("Friction", &collider->friction);
 						ImGui::InputFloat("Restitution", &collider->restitution);
 						ImGui::InputInt("Group", (int*)&collider->group);
-						char maskHexString[7];
+						char maskHexString[11];
 						sprintf(maskHexString, "0x%x", collider->mask);
-						ImGui::InputText("Mask", maskHexString, 7,
+						ImGui::InputText("Mask", maskHexString, sizeof(maskHexString),
 							ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
 						sscanf(maskHexString, "0x%x", &collider->mask);
 						ImGui_InputBitMask("Mask", &collider->mask);
 
-						char categoryHexString[7];
+						char categoryHexString[11];
 						sprintf(categoryHexString, "0x%x", collider->category);
-						ImGui::InputText("Category", categoryHexString, 7,
+						ImGui::InputText("Category", categoryHexString, sizeof(categoryHexString),
 							ImGuiInputTextFlags_CharsHexadecimal | ImGuiInputTextFlags_CharsUppercase);
 						sscanf(categoryHexString, "0x%x", &collider->category);
 						ImGui_InputBitMask("Category", &collider->category);
 					}
+                    ImGui::PopID();
 				};
 				body->forEachCollider(listColliderInfo);
 
-				auto listContactProperty = [](ftContact* contact) {
+				int contactNumber = 0;
+                auto listContactProperty = [&contactNumber](ftContact* contact) {
 					static const char* collisionStateString[3] = {
 						"Begin Collision",
 						"In Collision",
 						"End Collision"
 					};
 					char contactHeaderLabel[128];
-					sprintf(contactHeaderLabel, "Contact%04x", contact);
+					snprintf(contactHeaderLabel, sizeof(contactHeaderLabel), "Contact %d", ++contactNumber);
+                    ImGui::PushID(contact);
 					if (ImGui::CollapsingHeader(contactHeaderLabel)) {
-						ImGui::Text("Collision State : %s", collisionStateString[contact->collisionState]);
+						ImGui::Text("Collision state   %s", collisionStateString[contact->collisionState]);
 						ImGui::InputInt("Timestamp", (int*)&contact->timestamp);
 						ImGui::InputInt("Island Index", (int*)&contact->islandIndex);
 						ImGui::Text("Manifold");
@@ -800,12 +875,15 @@ namespace Phyvis {
 						}
 					}
 				
+                    ImGui::PopID();
 				};
 				body->forEachContact(listContactProperty);
 
-				auto listJointProperty = [](ftJoint* joint) {
+				int jointNumber = 0;
+                auto listJointProperty = [&jointNumber](ftJoint* joint) {
 					char jointHeaderLabel[30];
-					sprintf(jointHeaderLabel, "Joint%04x", joint);
+					snprintf(jointHeaderLabel, sizeof(jointHeaderLabel), "Joint %d", ++jointNumber);
+                    ImGui::PushID(joint);
 					if (ImGui::CollapsingHeader(jointHeaderLabel)) {
 						switch (joint->jointType) {
 							case ftJoint::DISTANCE_JOINT: {
@@ -851,240 +929,231 @@ namespace Phyvis {
 							}
 						}
 					}
+                    ImGui::PopID();
 				};
 
-				body->forEachJoint(listJointProperty);
-			}
-
-		}
-		ImGui::End();
-	}
-
-    void PhysicsConfigGUI(ftPhysicsSystem::ftConfig* config) {
-        ImGui::SetNextWindowSize(ImVec2(450,300), ImGuiSetCond_Once);
-        ImGui::Begin("Physics Config");
-
-        ImGui::PushItemWidth(ImGui::GetContentRegionAvailWidth() * 0.5f);
-        ImGui::Text("General");
-        ImGui::InputFloat("Linear sleep limit", &config->sleepLinearLimit);
-        ImGui::InputFloat("Angular sleep limit", &config->sleepAngularLimit);
-		ImGui::InputFloat("Sleep time limit", &config->sleepTimeLimit);
-		ImGui::SliderFloat("Sleep Ratio", &config->sleepRatio, 0.0f, 1.0f, "%.3f");
-		ImGui::InputFloat2("Gravity",(float*)&config->gravity);
-
-        ImGui::SliderFloat("Baumgarte Coefficient", &config->solverConfig.baumgarteCoef, 0.0f, 1.0f, "%.3f");
-		ImGui::SliderFloat("Allowed Penetration", &config->solverConfig.allowedPenetration, 0.0f, 1.0f, "%.3f");
-		ImGui::SliderFloat("Restitution Slop", &config->solverConfig.restitutionSlop, 0.0f, 1.0f, "%.3f");
-        ImGui::InputInt("Solver Iteration",(int*)&config->solverConfig.numIteration);
-		
-		ImGui::NewLine();
-        ImGui::Separator();
-        ImGui::Text("Broadphase");
-
-        const char* broadphaseNames[5] = {"NSquared Broadphase", "Dynamic BVH", "Toroidal Grid", "Hierarchical Grid", "Quad Tree"};
-
-        ImGui::Combo("Broadphase", reinterpret_cast<int*>(&config->collisionConfig.broadphaseType), broadphaseNames, sizeof(broadphaseNames)/ sizeof(char*));
-		
-        switch (config->collisionConfig.broadphaseType) {
-            case FT_BROADPHASE_TYPE_HIERARCHICAL_GRID : {
-
-                ImGui::InputInt("Number Of Level", (int *)&config->collisionConfig.hierarchicalGridConfig.nLevel);
-                ImGui::InputFloat("Base Size", &config->collisionConfig.hierarchicalGridConfig.baseSize);
-                ImGui::InputFloat("Size Multiplier",&config->collisionConfig.hierarchicalGridConfig.sizeMul);
-                ImGui::InputInt("Number Of Bucket", (int*)&config->collisionConfig.hierarchicalGridConfig.nBucket);
-                break;
+                body->forEachJoint(listJointProperty);
             }
-            case FT_BROADPHASE_TYPE_DYNAMIC_BVH : {
-                ImGui::InputFloat("AABB Extension", &config->collisionConfig.dynamicBVHConfig.aabbExtension);
-                break;
-            }
-            case FT_BROADPHASE_TYPE_TOROIDAL_GRID : {
-                ImGui::InputFloat("Cell Size", &config->collisionConfig.toroidalGridConfig.cellSize);
-                ImGui::InputInt("nRow", (int*)&config->collisionConfig.toroidalGridConfig.nRow);
-                ImGui::InputInt("nColumn", (int*)&config->collisionConfig.toroidalGridConfig.nCol);
-                break;
-            }
-            case FT_BROADPHASE_TYPE_QUAD_TREE : {
-                ImGui::InputFloat2("min", (float*)&config->collisionConfig.quadTreeConfig.worldAABB.min);
-                ImGui::InputFloat2("max", (float*)&config->collisionConfig.quadTreeConfig.worldAABB.max);
-                ImGui::InputInt("Max Level", (int*)&config->collisionConfig.quadTreeConfig.maxLevel);
-                break;
-            }
+            ImGui::PopID();
         }
-
-        ImGui::PopItemWidth();
-        ImGui::End();
     }
 
-    SelectAction SelectActionGUI(ftVector2 centerPos) {
-        static const ImVec2 buttonSize = ImVec2(80.0 , 15.0);
+    // Keep labels aligned even when the inspector has a vertical scrollbar.
+    static void PropertyLabel(const char* label) {
+        ImGui::AlignFirstTextHeightToWidgets();
+        ImGui::TextUnformatted(label);
+        ImGui::SameLine(144);
+    }
 
-        ImGuiWindowFlags window_flags = 0;
-        window_flags |= ImGuiWindowFlags_NoTitleBar;
-        window_flags |= ImGuiWindowFlags_NoResize;
-        window_flags |= ImGuiWindowFlags_NoMove;
-        window_flags |= ImGuiWindowFlags_NoScrollbar;
-        window_flags |= ImGuiWindowFlags_NoCollapse;
-        ImVec2 windowPos = ImVec2(centerPos.x, centerPos.y);
-        ImGui::SetNextWindowPos(windowPos, ImGuiSetCond_Always);
-        ImGui::Begin("SelectAction", nullptr, window_flags);
+    void PhysicsConfigGUI(ftPhysicsSystem::ftConfig* config, bool* startPaused) {
+        ImGui::PushItemWidth(-1);
+        auto number = [](const char* label, float* value) {
+            PropertyLabel(label);
+            ImGui::PushID(label);
+            ImGui::InputFloat("##value", value, 0, 0, 3);
+            ImGui::PopID();
+        };
+        auto integer = [](const char* label, int* value) {
+            PropertyLabel(label);
+            ImGui::PushID(label);
+            ImGui::InputInt("##value", value);
+            ImGui::PopID();
+        };
+        auto ratio = [](const char* label, float* value) {
+            PropertyLabel(label);
+            ImGui::PushID(label);
+            ImGui::SliderFloat("##value", value, 0, 1, "%.3f");
+            ImGui::PopID();
+        };
+        SectionTitle("Simulation");
+        ImGui::Checkbox("Start Paused", startPaused);
+        Hint("Pause at frame 0 the next time you press Play.");
+        PropertyLabel("Gravity");
+        ImGui::InputFloat2("##Gravity", (float*)&config->gravity, 2);
 
-        SelectAction selectAction = SELECT_ACTION_NONE;
-
-        if (ImGui::Button("Translate", buttonSize)) {
-            selectAction = SELECT_ACTION_MOVE;
+        SectionTitle("Broadphase");
+        const char* names[] = { "N-squared", "Dynamic BVH", "Toroidal Grid", "Hierarchical Grid", "Quad Tree" };
+        auto& collision = config->collisionConfig;
+        ImGui::Combo("##Broadphase", (int*)&collision.broadphaseType, names, IM_ARRAYSIZE(names));
+        switch (collision.broadphaseType) {
+        case FT_BROADPHASE_TYPE_HIERARCHICAL_GRID:
+            integer("Levels", (int*)&collision.hierarchicalGridConfig.nLevel);
+            number("Base size", &collision.hierarchicalGridConfig.baseSize);
+            number("Size multiplier", &collision.hierarchicalGridConfig.sizeMul);
+            integer("Buckets", (int*)&collision.hierarchicalGridConfig.nBucket);
+            break;
+        case FT_BROADPHASE_TYPE_DYNAMIC_BVH:
+            number("AABB extension", &collision.dynamicBVHConfig.aabbExtension);
+            break;
+        case FT_BROADPHASE_TYPE_TOROIDAL_GRID:
+            number("Cell size", &collision.toroidalGridConfig.cellSize);
+            integer("Rows", (int*)&collision.toroidalGridConfig.nRow);
+            integer("Columns", (int*)&collision.toroidalGridConfig.nCol);
+            break;
+        case FT_BROADPHASE_TYPE_QUAD_TREE:
+            PropertyLabel("World minimum");
+            ImGui::InputFloat2("##min", (float*)&collision.quadTreeConfig.worldAABB.min);
+            PropertyLabel("World maximum");
+            ImGui::InputFloat2("##max", (float*)&collision.quadTreeConfig.worldAABB.max);
+            integer("Max level", (int*)&collision.quadTreeConfig.maxLevel);
+            break;
         }
+        SectionTitle("Sleeping");
+        number("Linear limit", &config->sleepLinearLimit);
+        number("Angular limit", &config->sleepAngularLimit);
+        number("Time limit", &config->sleepTimeLimit);
+        ratio("Sleep ratio", &config->sleepRatio);
+        SectionTitle("Solver");
+        integer("Iterations", (int*)&config->solverConfig.numIteration);
+        ratio("Baumgarte", &config->solverConfig.baumgarteCoef);
+        ratio("Allowed penetration", &config->solverConfig.allowedPenetration);
+        ratio("Restitution slop", &config->solverConfig.restitutionSlop);
+        ImGui::PopItemWidth();
+    }
+
+    SelectAction SelectActionGUI() {
+        const ImVec2 half((ImGui::GetContentRegionAvailWidth() - 8) / 2, 28);
+        const ImVec2 third((ImGui::GetContentRegionAvailWidth() - 16) / 3, 28);
+        SelectAction result = SELECT_ACTION_NONE;
+        if (ImGui::Button("Move", third)) result = SELECT_ACTION_MOVE;
         ImGui::SameLine();
-        ImGui::Text("T");
-
-        if (ImGui::Button("Rotate", buttonSize)) {
-            selectAction = SELECT_ACTION_ROTATE;
-        }
+        if (ImGui::Button("Rotate", third)) result = SELECT_ACTION_ROTATE;
         ImGui::SameLine();
-        ImGui::Text("R");
-
-        if (ImGui::Button("Remove", buttonSize)) {
-            selectAction = SELECT_ACTION_REMOVE;
-        }
-		ImGui::SameLine();
-        ImGui::Text("Delete");
-
-        if (ImGui::Button("Copy", buttonSize)) {
-			selectAction = SELECT_ACTION_COPY;
-		}
-		ImGui::SameLine();
-        ImGui::Text("C");
-
-        if (ImGui::Button("Align Horizontal", buttonSize)) {
-			selectAction = SELECT_ACTION_ALIGN_HORIZONTAL;
-        }
+        if (ImGui::Button("Flip", third)) result = SELECT_ACTION_FLIP;
+        if (ImGui::Button("Copy", half)) result = SELECT_ACTION_COPY;
         ImGui::SameLine();
-        ImGui::Text("A");
-
-		if (ImGui::Button("Even Space H", buttonSize)) {
-			selectAction = SELECT_ACTION_EVEN_SPACE_HORIZONTAL;
-        }
+        if (ImGui::Button("Swipe copy", half)) result = SELECT_ACTION_SWIPE_COPY;
+        if (ImGui::Button("Align horizontally", half)) result = SELECT_ACTION_ALIGN_HORIZONTAL;
         ImGui::SameLine();
-        ImGui::Text("E");
+        ImGui::PushStyleColor(ImGuiCol_Text, ImColor(255, 157, 149));
+        if (ImGui::Button("Remove", half)) result = SELECT_ACTION_REMOVE;
+        ImGui::PopStyleColor();
+        return result;
+    }
 
-        if (ImGui::Button("Swipe Copy", buttonSize)) {
-            selectAction = SELECT_ACTION_SWIPE_COPY;
+    static SelectAction InspectorGUI(Context* context) {
+        if (!context->showInspector) return SELECT_ACTION_NONE;
+        const ImVec2 size = ImGui::GetIO().DisplaySize;
+        const float width = InspectorWidth(context, size.x);
+        const float left = size.x - width;
+        const bool live = IsSimulating(context->editorState);
+        const bool bodies = context->selectedBodies.getSize() > 0 &&
+            context->editorState >= EDITOR_STATE_EDIT_BODY && context->editorState < EDITOR_STATE_EDIT_BODY_END;
+        const bool joint = context->selectedJoint != -1 &&
+            context->editorState >= EDITOR_STATE_EDIT_JOINT && context->editorState < EDITOR_STATE_EDIT_JOINT_END;
+        const bool detail = live || bodies || joint;
+        BeginPanel("##Inspector", ImVec2(left, toolbarHeight), ImVec2(width, size.y - toolbarHeight - statusHeight),
+                   ImVec2(16, 14));
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(left, toolbarHeight), ImVec2(left, size.y - statusHeight), ImColor(divider));
+        if (detail) {
+            const ImVec2 button((ImGui::GetContentRegionAvailWidth() - 8) / 2, 30);
+            const bool config = context->showConfig;
+            ImGui::PushStyleColor(ImGuiCol_Text, config ? accent : subdued);
+            if (ImGui::Button("Physics Config", button)) context->showConfig = true;
+            ImGui::PopStyleColor();
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Text, config ? subdued : accent);
+            if (ImGui::Button(live ? "Falton Info" : "Selection", button)) context->showConfig = false;
+            ImGui::PopStyleColor();
+        } else {
+            ImGui::PushFont(headingFont);
+            ImGui::TextUnformatted("Physics Config");
+            ImGui::PopFont();
         }
-        ImGui::SameLine();
-		ImGui::Text("S");
-		
-		if (ImGui::Button("Flip", buttonSize)) {
-			selectAction = SELECT_ACTION_FLIP;
-		}
-		ImGui::SameLine();
-		ImGui::Text("F");
+        const bool config = !detail || context->showConfig;
+        ImGui::BeginChild(config ? "Settings" : live ? "Performance" : joint ? "Joint" : "Bodies");
+        ImGui::PushItemWidth(ImGui::GetContentRegionAvailWidth() * 0.49f);
+        SelectAction action = SELECT_ACTION_NONE;
+        if (config) {
+            if (live) {
+                ImGui::TextDisabled("Changes apply on restart.");
+            } else if (context->editorState == EDITOR_STATE_ADD_BODY || context->editorState == EDITOR_STATE_ADD_COLLIDER) {
+                const auto& tools = context->toolsConfig;
+                ImGui::TextColored(accent, "%s  /  %s", Entity::BODY_TYPE_LABELS[tools.bodyType],
+                                   Entity::SHAPE_TYPE_LABELS[tools.shapeType]);
+                if (context->editorState == EDITOR_STATE_ADD_COLLIDER)
+                    ImGui::TextWrapped("Right-click a body to attach a collider.");
+                ImGui::TextWrapped("%s", tools.shapeType == Entity::SHAPE_TYPE_POLYGON
+                    ? "Click each vertex. Right-click to finish." : "Drag in the scene to draw the shape.");
+                ImGui::TextDisabled("Esc to return to Select");
+            }
+            PhysicsConfigGUI(&context->faltonConfig, &context->startPaused);
+        } else if (live) {
+            FaltonInfoGUI(&context->faltonInfo);
+        } else if (joint) {
+            EditJointGUI(context, Entity::GetJoint(&context->database, context->selectedJoint));
+        } else {
+            SectionTitle("Selection");
+            if (context->editorState == EDITOR_STATE_EDIT_BODY) action = SelectActionGUI();
+            BodyInfoGUI(context);
+        }
+        ImGui::PopItemWidth();
+        ImGui::EndChild();
+        EndPanel();
+        return action;
+    }
 
-        ImGui::End();
-
-        return selectAction;
+    static void DrawShape(Context* context, ftShape* shape, const ftTransform& world,
+                          Render::Color color, bool outline = true) {
+        Render::Context* renderer = &context->renderContext;
+        Render::Color fill = color;
+        if (outline) fill.a = 0.22f;
+        if (shape->shapeType == SHAPE_CIRCLE) {
+            // Keep circles smooth when a small scene is enlarged to fill the canvas.
+            const float radius = static_cast<ftCircle*>(shape)->radius;
+            const float pixels = radius * context->camera.scale;
+            const int segments = (int)ftMin(128, ftMax(16, 5 * sqrtf(pixels)));
+            const ftRotation step(2 * 3.14159265f / segments);
+            ftVector2 vertex(radius, 0);
+            for (int i = 0; i < segments; ++i) {
+                const ftVector2 next = step * vertex;
+                Render::DrawSolidTriangle(renderer, world.center, world.center + vertex, world.center + next, fill);
+                if (outline) Render::DrawLine(renderer, world.center + vertex, world.center + next, color);
+                vertex = next;
+            }
+        } else if (shape->shapeType == SHAPE_POLYGON) {
+            ftPolygon* polygon = static_cast<ftPolygon*>(shape);
+            Render::PushTransform(renderer, world);
+            Render::DrawSolidPolygon(renderer, polygon->vertices, polygon->numVertex, fill);
+            if (outline) Render::DrawOutlinePolygon(renderer, polygon->vertices, polygon->numVertex, color);
+            Render::PopTransform(renderer);
+        }
     }
 
     static void DrawSelectedCollidersWithOffset(Context* context, ftVector2 offset) {
         for (int i = 0; i < context->selectedBodies.getSize(); ++i) {
-            int bodyID = context->selectedBodies[i];
-            Entity::Body* body = Entity::GetBody(&context->database, bodyID);
+            Entity::Body* body = Entity::GetBody(&context->database, context->selectedBodies[i]);
             ftTransform transform = body->transform;
             transform.center += offset;
-			Entity::Collider* collider = body->collider;
-			while (collider != nullptr) {
-				ftShape* shape = collider->shape;
-				Render::Color color = context->style.bodyColors[body->bodyType];
-				switch (shape->shapeType) {
-				case SHAPE_CIRCLE: {
-					ftCircle* circle = (ftCircle*)shape;
-					Render::DrawOutlineCircle(&context->renderContext,
-						transform.center,
-						circle->radius,
-						color);
-					break;
-				}
-				case SHAPE_POLYGON: {
-					ftPolygon* polygon = (ftPolygon*)shape;
-					ftVector2 vertexesInWorldSpace[128];
-					for (int j = 0; j < polygon->numVertex; ++j) {
-						vertexesInWorldSpace[j] = transform * polygon->vertices[j];
-					}
-					Render::DrawOutlinePolygon(&context->renderContext,
-						vertexesInWorldSpace,
-						polygon->numVertex,
-						color);
-					break;
-				}
-				}
-				collider = collider->next;
-			}
+            for (auto* collider = body->collider; collider; collider = collider->next)
+                DrawShape(context, collider->shape, transform * collider->transform,
+                          context->style.bodyColors[body->bodyType]);
         }
     }
 
-	static void DrawRuler(Context* context) {
+    static void DrawRuler(Context* context) {
+        const Camera& camera = context->camera;
+        const ftVector2 halfSpan(camera.halfWidth, camera.halfHeight);
+        const ftVector2 lower = camera.center - halfSpan;
+        const ftVector2 upper = camera.center + halfSpan;
 
-		static const Render::Color gridColor = { 0.4F, 0.4F, 0.4F };
-
-		ftVector2 cameraCenter = context->camera.center;
-		ftVector2 halfSpan = ftVector2(context->camera.halfWidth, context->camera.halfHeight);
-
-		ftVector2 min = cameraCenter - halfSpan;
-		ftVector2 max = cameraCenter + halfSpan;
-		int minX = (int) (min.x / context->gridSize);
-		int minY = (int) (min.y / context->gridSize);
-		int maxX = (int) (max.x / context->gridSize);
-		int maxY = (int) (max.y / context->gridSize);
-
-
-		for (float i = minX; i <= maxX; ++i) {
-			Render::DrawLine(&context->renderContext, 
-				{ i * context->gridSize, min.y }, 
-				{ i * context->gridSize, max.y }, 
-				context->style.gridColor);
-		}
-
-		for (float i = minY; i <= maxY; ++i) {
-			Render::DrawLine(&context->renderContext, 
-				{ min.x, i * context->gridSize }, 
-				{ max.x, i * context->gridSize }, 
-				context->style.gridColor);
-		}
-	}
-
-	static void DrawBody(Context* context, 
-		Entity::Body* body, 
-		Render::Color color) {
-		Entity::Collider* collider = body->collider;
-		while (collider != nullptr) {
-			ftTransform transform = body->transform * collider->transform;
-			ftShape* shape = collider->shape;
-			color.a = 0.6f;
-			switch (shape->shapeType) {
-			case SHAPE_CIRCLE: {
-				ftCircle* circle = (ftCircle*)shape;
-				Render::DrawSolidCircle(&context->renderContext,
-					transform.center,
-					circle->radius,
-					color);
-				break;
-			}
-			case SHAPE_POLYGON: {
-				ftPolygon* polygon = (ftPolygon*)shape;
-				ftVector2 vertexesInWorldSpace[128];
-				for (int i = 0; i < polygon->numVertex; ++i) {
-					vertexesInWorldSpace[i] = transform * polygon->vertices[i];
-				}
-				Render::DrawSolidPolygon(&context->renderContext,
-					vertexesInWorldSpace,
-					polygon->numVertex,
-					color);
-				break;
-			}
-			}
-			collider = collider->next;
-		}
-		
-	}
+        // Thin out the visible lines at low zoom without changing snap spacing.
+        float spacing = context->gridSize;
+        while (spacing * camera.scale < 24) spacing *= 2;
+        const Render::Color axis = { 0.22f, 0.31f, 0.39f, 1 };
+        const float firstX = ceilf(lower.x / spacing);
+        const float firstY = ceilf(lower.y / spacing);
+        for (int i = 0; i <= 2 * halfSpan.x / spacing; ++i) {
+            const float x = (firstX + i) * spacing;
+            Render::DrawLine(&context->renderContext, { x, lower.y }, { x, upper.y },
+                             x == 0 ? axis : context->style.gridColor);
+        }
+        for (int i = 0; i <= 2 * halfSpan.y / spacing; ++i) {
+            const float y = (firstY + i) * spacing;
+            Render::DrawLine(&context->renderContext, { lower.x, y }, { upper.x, y },
+                             y == 0 ? axis : context->style.gridColor);
+        }
+    }
 
 	static void AlignHorizontalSelectedBody(Context* context) {
 		float yCoordinateAccum = 0;
@@ -1105,45 +1174,11 @@ namespace Phyvis {
 		
 	}
     
-    static long int GetMillis() {
-        std::chrono::time_point<std::chrono::system_clock> now = std::chrono::system_clock::now();
-        auto duration = now.time_since_epoch();
-        auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
-        return millis;
+    static void HighlightBody(Context* context, int bodyID, Render::Color color) {
+        Entity::Body* body = Entity::GetBody(&context->database, bodyID);
+        for (auto* collider = body->collider; collider; collider = collider->next)
+            DrawShape(context, collider->shape, body->transform * collider->transform, color, false);
     }
-
-	static void HighlightBody(Context* context, int bodyID, Render::Color color) {
-		Entity::Body* body = Entity::GetBody(&context->database, bodyID);
-		Entity::Collider* collider = body->collider;
-		while (collider != nullptr) {
-			ftTransform transform = body->transform * collider->transform;
-			ftShape* shape = collider->shape;
-			color.a = 0.6f;
-			switch (shape->shapeType) {
-			case SHAPE_CIRCLE: {
-				ftCircle* circle = (ftCircle*)shape;
-				Render::DrawSolidCircle(&context->renderContext,
-					transform.center,
-					circle->radius,
-					color);
-				break;
-			}
-			case SHAPE_POLYGON: {
-				ftPolygon* polygon = (ftPolygon*)shape;
-				ftVector2 vertexesInWorldSpace[128];
-				for (int i = 0; i < polygon->numVertex; ++i) {
-					vertexesInWorldSpace[i] = transform * polygon->vertices[i];
-				}
-				Render::DrawSolidPolygon(&context->renderContext,
-					vertexesInWorldSpace,
-					polygon->numVertex,
-					color);
-				break;
-			}
-			}
-			collider = collider->next;
-		}
-	}
 
 	static ftVector2 GetSelectCenter(Context* context) {
 		ftVector2 center = ftVector2(0, 0);
@@ -1313,255 +1348,193 @@ namespace Phyvis {
 		}
 	}
 
-    void Tick(Context* context, float widthPx, float heightPx) {
+    static const ftTransform& DisplayTransform(const Entity::Body* body, bool live) {
+        return live ? body->faltonBody->transform : body->transform;
+    }
 
-		Overlay::NewFrame(widthPx, heightPx);
+    // Drawing and framing use the same anchors in world space, including when paused.
+    struct JointAnchors { ftVector2 a, b; };
 
-		Camera* camera = &context->camera;
+    static JointAnchors GetJointAnchors(Entity::Joint* joint, bool live) {
+        const auto& a = DisplayTransform(joint->body[0], live);
+        const auto& b = DisplayTransform(joint->body[1], live);
+        switch (joint->jointType) {
+        case Entity::JOINT_TYPE_DISTANCE:
+            return { a * joint->distance.localAnchorA, b * joint->distance.localAnchorB };
+        case Entity::JOINT_TYPE_SPRING:
+            return { a * joint->spring.localAnchorA, b * joint->spring.localAnchorB };
+        case Entity::JOINT_TYPE_PISTON:
+            return { a * joint->piston.localAnchorA, b * joint->piston.localAnchorB };
+        case Entity::JOINT_TYPE_HINGE: {
+            ftVector2 point = joint->hinge.anchorPoint;
+            if (live) point = a * joint->body[0]->transform.invTransform(point);
+            return { point, point };
+        }
+        default:
+            return { b.center, b.center }; // Dynamo
+        }
+    }
 
-		camera->halfWidth = widthPx / (2 * context->camera.scale);
-		camera->halfHeight = heightPx / (2 * context->camera.scale);
+    static void DrawScene(Context* context) {
+        const bool live = IsSimulating(context->editorState);
+        Camera* camera = &context->camera;
+        Render::Context* renderer = &context->renderContext;
+        Entity::ForEveryCollider(&context->database, [&](Entity::Collider* collider) {
+            const ftTransform world = DisplayTransform(collider->body, live) * collider->transform;
+            DrawShape(context, collider->shape, world, context->style.bodyColors[collider->body->bodyType]);
+        });
 
-        DrawRuler(context);
-        
-        float projectionMat[16];
-        GetProjectionMat(camera, projectionMat);
-        Render::SetProjection(&context->renderContext, projectionMat);
-
-        if (context->controlsConfig.isRunning) {
-            Render::Context* renderContext = &(context->renderContext);
-            Style* style = &context->style;
-
-            const auto drawBody = [camera, renderContext, style] (ftBody* body) {
-				Overlay::BodySigil(WorldToScreenSpace(camera, body->transform.center), body->transform.rotation.angle);
-                Render::Color color = style->bodyColors[body->bodyType];
-
-                auto drawCollider = [renderContext, body, color] (ftCollider* collider) {
-                    switch (collider->shape->shapeType) {
-                        case SHAPE_CIRCLE: {
-                            ftCircle* circle = (ftCircle*) collider->shape;
-                            
-                            Render::DrawOutlineCircle(renderContext, 
-                                                        body->transform.center, 
-                                                        circle->radius, 
-                                                        color);
-                            break;
-                        }
-                        case SHAPE_POLYGON: {
-                            ftPolygon* polygon = (ftPolygon*) collider->shape;
-                            ftVector2* vertices = (ftVector2*) malloc(sizeof(*vertices) * polygon->numVertex);
-                            for (int i = 0; i < polygon->numVertex; ++i) {
-                                vertices[i] = body->transform * collider->transform * polygon->vertices[i];
-                            }
-                            Render::DrawOutlinePolygon(renderContext,
-                                                        vertices,
-                                                        polygon->numVertex,
-                                                        color);
-                            free(vertices);
-                            break;
-                        }
+        if (context->showGuides) {
+            Entity::ForEveryBody(&context->database, [&](Entity::Body* body) {
+                const auto& transform = DisplayTransform(body, live);
+                Overlay::BodySigil(WorldToScreenSpace(camera, transform.center), transform.rotation.angle);
+            });
+            if (live) {
+                context->physicsSystem.forEachContact([camera](ftContact* contact) {
+                    for (int i = 0; i < contact->manifold.numContact; ++i) {
+                        const auto& point = contact->manifold.contactPoints[i];
+                        Overlay::ContactPoint(WorldToScreenSpace(camera, point.r1));
+                        Overlay::ContactPoint(WorldToScreenSpace(camera, point.r2));
                     }
-                };
-                body->forEachCollider(drawCollider);
-
-            };
-            context->physicsSystem.forEachBody(drawBody);
-
-            const auto drawContact = [camera] (ftContact* contact) {
-                for (int i = 0; i < contact->manifold.numContact; ++i) {
-					Overlay::ContactPoint(WorldToScreenSpace(camera, contact->manifold.contactPoints[i].r1));
-					Overlay::ContactPoint(WorldToScreenSpace(camera, contact->manifold.contactPoints[i].r2));
-                }
-            };
-            context->physicsSystem.forEachContact(drawContact);
-
-			const auto drawJoint = [camera](ftJoint* joint) {
-				switch (joint->jointType) {
-				case ftJoint::HINGE_JOINT: {
-					ftHingeJoint* hingeJoint = (ftHingeJoint*) joint;
-					ftBody* bodyA = hingeJoint->bodyA;
-					ftVector2 anchorScreenPos = WorldToScreenSpace(camera, bodyA->transform * hingeJoint->localAnchorA);
-					Overlay::HingeSigil(anchorScreenPos);
-					break;
-				}
-				case ftJoint::DYNAMO_JOINT: {
-					ftDynamoJoint* dynamoJoint = (ftDynamoJoint*)joint;
-					ftVector2 sigilPos = WorldToScreenSpace(camera, dynamoJoint->bodyB->transform.center);
-					Overlay::DynamoSigil(sigilPos);
-					break;
-				}
-				case ftJoint::DISTANCE_JOINT: {
-					ftDistanceJoint* distanceJoint = (ftDistanceJoint*) joint;
-					ftVector2 anchorA = joint->bodyA->transform * distanceJoint->localAnchorA;
-					ftVector2 anchorB = joint->bodyB->transform * distanceJoint->localAnchorB;
-					ftVector2 screenAnchorA = WorldToScreenSpace(camera, anchorA);
-					ftVector2 screenAnchorB = WorldToScreenSpace(camera, anchorB);
-					Overlay::DistanceSigil(screenAnchorA);
-					Overlay::DistanceSigil(screenAnchorB);
-					Overlay::DistanceJointLink(screenAnchorA, screenAnchorB);
-					break;
-				}
-				case ftJoint::SPRING_JOINT: {
-					ftSpringJoint* springJoint = (ftSpringJoint*)joint;
-					ftVector2 anchorA = joint->bodyA->transform * springJoint->localAnchorA;
-					ftVector2 anchorB = joint->bodyB->transform * springJoint->localAnchorB;
-					ftVector2 screenAnchorA = WorldToScreenSpace(camera, anchorA);
-					ftVector2 screenAnchorB = WorldToScreenSpace(camera, anchorB);
-					Overlay::SpringSigil(screenAnchorA);
-					Overlay::SpringSigil(screenAnchorB);
-					Overlay::SpringJointLink(screenAnchorA, screenAnchorB, 0.1);
-					break;
-				}
-				case ftJoint::PISTON_JOINT: {
-					ftPistonJoint* pistonJoint = (ftPistonJoint*) joint;
-					ftVector2 anchorPos = joint->bodyA->transform * pistonJoint->localAnchorA;
-					ftVector2 screenAnchorPos = WorldToScreenSpace(camera, anchorPos);
-					Overlay::PistonSigil(screenAnchorPos);
-					break;
-				}
-				}
-			};
-			context->physicsSystem.forEachJoint(drawJoint);
-        } 
-        else {
-
-			
-
-			const auto DrawCollider = [context](Entity::Collider* collider) {
-				Entity::Body* body = collider->body;
-				ftTransform transform = body->transform * collider->transform;
-
-				Render::Color color = context->style.bodyColors[body->bodyType];
-
-				ftShape* shape = collider->shape;
-				switch (shape->shapeType) {
-				case SHAPE_CIRCLE: {
-					ftCircle* circle = (ftCircle*)shape;
-					Render::DrawOutlineCircle(&context->renderContext,
-						transform.center,
-						circle->radius,
-						color);
-					break;
-				}
-				case SHAPE_POLYGON: {
-					ftPolygon* polygon = (ftPolygon*)shape;
-					ftVector2 vertexesInWorldSpace[128];
-					for (int i = 0; i < polygon->numVertex; ++i) {
-						vertexesInWorldSpace[i] = transform * polygon->vertices[i];
-					}
-					Render::DrawOutlinePolygon(&context->renderContext,
-						vertexesInWorldSpace,
-						polygon->numVertex,
-						color);
-					break;
-				}
-				}
-			};
-            Entity::ForEveryCollider(&context->database, DrawCollider);
-
-			const auto DrawBody = [camera](Entity::Body* body) {
-				ftVector2 screenPos = WorldToScreenSpace(camera, body->transform.center);
-				float angle = body->transform.rotation.angle;
-				Overlay::BodySigil(screenPos, angle);
-			};
-			Entity::ForEveryBody(&context->database, DrawBody);
-
-			const auto DrawJoint = [camera](Entity::Joint* joint) {
-				switch (joint->jointType) {
-				case Entity::JOINT_TYPE_HINGE: {
-					ftVector2 anchorScreenPos = WorldToScreenSpace(camera, joint->hinge.anchorPoint);
-					Overlay::HingeSigil(anchorScreenPos);
-					break;
-				}
-				case Entity::JOINT_TYPE_DYNAMO: {
-					Overlay::DynamoSigil(WorldToScreenSpace(camera, joint->body[1]->transform.center));
-					break;
-				}
-				case Entity::JOINT_TYPE_DISTANCE: {
-					ftVector2 anchorA = joint->body[0]->transform * joint->distance.localAnchorA;
-					ftVector2 anchorB = joint->body[1]->transform * joint->distance.localAnchorB;
-					ftVector2 screenAnchorA = WorldToScreenSpace(camera, anchorA);
-					ftVector2 screenAnchorB = WorldToScreenSpace(camera, anchorB);
-					Overlay::DistanceSigil(screenAnchorA);
-					Overlay::DistanceSigil(screenAnchorB);
-					Overlay::DistanceJointLink(screenAnchorA, screenAnchorB);
-					break;
-				}
-				case Entity::JOINT_TYPE_SPRING: {
-					ftVector2 anchorA = joint->body[0]->transform * joint->spring.localAnchorA;
-					ftVector2 anchorB = joint->body[1]->transform * joint->spring.localAnchorB;
-					ftVector2 screenAnchorA = WorldToScreenSpace(camera, anchorA);
-					ftVector2 screenAnchorB = WorldToScreenSpace(camera, anchorB);
-					Overlay::SpringSigil(screenAnchorA);
-					Overlay::SpringSigil(screenAnchorB);
-					Overlay::SpringJointLink(screenAnchorA, screenAnchorB, 0.1);
-					break;
-				}
-				case Entity::JOINT_TYPE_PISTON: {
-					ftVector2 anchor = joint->body[0]->transform * joint->piston.localAnchorA;
-					ftVector2 screenAnchor = WorldToScreenSpace(camera, anchor);
-					Overlay::PistonSigil(screenAnchor);
-					break;
-				}
-				}
-			};
-			Entity::ForEveryJoint(&context->database, DrawJoint);
-        }
-        
-        PhysicsConfigGUI(&(context->faltonConfig));
-       
-        MenuBarGUI(context);
-
-        static bool s_IsShowToolsGui = false;
-        static float s_ToolGuiX, s_ToolGuiY;
-        if (ImGui::IsMouseReleased(2)) {
-            s_IsShowToolsGui = true;
-            s_ToolGuiX = ImGui::GetMousePos().x;
-            s_ToolGuiY = ImGui::GetMousePos().y;
-        }
-        if (s_IsShowToolsGui) {
-            if (ToolsGUI(s_ToolGuiX, s_ToolGuiY, &(context->toolsConfig))) {
-                switch(context->toolsConfig.toolType) {
-                case TOOL_TYPE_SELECT:
-                    context->editorState = EDITOR_STATE_EDIT_BODY;
-                    break;
-                case TOOL_TYPE_ADD_BODY:
-                    context->editorState = EDITOR_STATE_ADD_BODY;
-                    break;
-				case TOOL_TYPE_ADD_COLLIDER:
-					context->editorState = EDITOR_STATE_ADD_COLLIDER;
-					break;
-				case TOOL_TYPE_EDIT_JOINT:
-					context->editorState = EDITOR_STATE_EDIT_JOINT;
-					break;
-                case TOOL_TYPE_ADD_JOINT:
-                    context->editorState = EDITOR_STATE_ADD_JOINT;
-                    break;
-                case TOOL_TYPE_MOVE_CAMERA:
-                    context->editorState = EDITOR_STATE_MOVE_CAMERA;
-                    break;
-                }
-                s_IsShowToolsGui = false;
+                });
             }
         }
 
-        ControlsConfig::Event controlEvent = ControlsGUI(&(context->controlsConfig));
-        switch(controlEvent) {
-        case ControlsConfig::EVENT_START:
-            context->editorState = EDITOR_STATE_SIMULATION_RUNNING;
-            InitFalton(context);
-            break;
-        case ControlsConfig::EVENT_RESTART:
-            context->physicsSystem.shutdown();
-            InitFalton(context);
-            break;
-        case ControlsConfig::EVENT_STOP:
-            context->editorState = EDITOR_STATE_EDIT_BODY;
-            context->physicsSystem.shutdown();
-            break;
-        }
+        Entity::ForEveryJoint(&context->database, [&](Entity::Joint* joint) {
+            const JointAnchors anchors = GetJointAnchors(joint, live);
+            if (!context->showGuides && (live || context->toolsConfig.toolType != TOOL_TYPE_EDIT_JOINT)) {
+                const Render::Color pin = { 0.48f, 0.94f, 0.82f, 1 };
+                const auto drawPin = [&](ftVector2 p) {
+                    Render::DrawSolidCircle(renderer, p, 4 / camera->scale, pin);
+                    Render::DrawSolidCircle(renderer, p, 2 / camera->scale, { 0.06f, 0.12f, 0.17f, 1 });
+                };
+                if (joint->jointType == Entity::JOINT_TYPE_DISTANCE || joint->jointType == Entity::JOINT_TYPE_SPRING) {
+                    if (joint->jointType == Entity::JOINT_TYPE_SPRING)
+                        Render::DrawDashedLine(renderer, anchors.a, anchors.b, pin);
+                    else
+                        Render::DrawLine(renderer, anchors.a, anchors.b, pin);
+                    drawPin(anchors.b);
+                }
+                drawPin(anchors.a);
+                return;
+            }
+            const ftVector2 a = WorldToScreenSpace(camera, anchors.a);
+            const ftVector2 b = WorldToScreenSpace(camera, anchors.b);
+            switch (joint->jointType) {
+            case Entity::JOINT_TYPE_HINGE: Overlay::HingeSigil(a); break;
+            case Entity::JOINT_TYPE_DYNAMO: Overlay::DynamoSigil(a); break;
+            case Entity::JOINT_TYPE_PISTON: Overlay::PistonSigil(a); break;
+            case Entity::JOINT_TYPE_DISTANCE:
+                Overlay::DistanceSigil(a);
+                Overlay::DistanceSigil(b);
+                Overlay::DistanceJointLink(a, b);
+                break;
+            case Entity::JOINT_TYPE_SPRING:
+                Overlay::SpringSigil(a);
+                Overlay::SpringSigil(b);
+                Overlay::SpringJointLink(a, b, 0.1f);
+                break;
+            }
+        });
+    }
 
-        if (context->controlsConfig.isPlaying) {
+    static void FitScene(Context* context, float canvasWidth, float canvasHeight, float inspectorWidth) {
+        Camera& camera = context->camera;
+        ftAABB bounds = ftAABB::Create({ 0, 0 }, { 0, 0 });
+        bool empty = true;
+        auto include = [&](ftVector2 point) {
+            if (!std::isfinite(point.x) || !std::isfinite(point.y)) return;
+            const ftAABB item = ftAABB::Create(point, point);
+            bounds = empty ? item : ftAABB::combine(bounds, item);
+            empty = false;
+        };
+        const bool live = IsSimulating(context->editorState);
+        Entity::ForEveryBody(&context->database, [&](Entity::Body* body) {
+            include(DisplayTransform(body, live).center);
+        });
+        Entity::ForEveryCollider(&context->database, [&](Entity::Collider* collider) {
+            const ftTransform world = DisplayTransform(collider->body, live) * collider->transform;
+            const ftAABB box = collider->shape->constructAABB(world);
+            include(box.min);
+            include(box.max);
+        });
+        Entity::ForEveryJoint(&context->database, [&](Entity::Joint* joint) {
+            const JointAnchors anchors = GetJointAnchors(joint, live);
+            include(anchors.a);
+            include(anchors.b);
+        });
+
+        camera.center = (bounds.min + bounds.max) * 0.5f;
+        const ftVector2 span = bounds.max - bounds.min;
+        const float margin = ftMin(48, 0.11f * ftMin(canvasWidth, canvasHeight));
+        camera.scale = 100;
+        if (!empty && (span.x > 0 || span.y > 0)) {
+            const float scaleX = (canvasWidth - 2 * margin) / ftMax(span.x, 0.0001f);
+            const float scaleY = (canvasHeight - 2 * margin) / ftMax(span.y, 0.0001f);
+            camera.scale = ftMin(100000, ftMin(scaleX, scaleY));
+        }
+        // The GL projection spans the whole window. Offset its center to put the
+        // scene in the unobscured part between the toolbar, inspector and footer.
+        camera.center.x += inspectorWidth / (2 * camera.scale);
+        camera.center.y += (toolbarHeight - statusHeight) / (2 * camera.scale);
+        camera.fitOnResize = true;
+        camera.fitRequested = false;
+    }
+
+    static bool OverCanvas(Context* context) {
+        const ImGuiIO& io = ImGui::GetIO();
+        return !io.WantCaptureMouse && io.MousePos.x >= 0 && io.MousePos.y >= toolbarHeight
+            && io.MousePos.x < io.DisplaySize.x - InspectorWidth(context, io.DisplaySize.x)
+            && io.MousePos.y < io.DisplaySize.y - statusHeight;
+    }
+
+    static void UpdateCamera(Context* context, float width, float height) {
+        Camera& camera = context->camera;
+        const float inspector = InspectorWidth(context, width);
+        const float w = width - inspector;
+        const float h = height - toolbarHeight - statusHeight;
+        const bool resized = camera.canvasSize.x != w || camera.canvasSize.y != h;
+        if (camera.fitRequested || (camera.fitOnResize && resized)) {
+            FitScene(context, w, h, inspector);
+        } else if (resized) {
+            const float previousInspector = camera.halfWidth * 2 * camera.scale - camera.canvasSize.x;
+            camera.center.x += (inspector - previousInspector) / (2 * camera.scale);
+        }
+        camera.canvasSize = { w, h };
+
+        const ImGuiIO& io = ImGui::GetIO();
+        if (OverCanvas(context)) {
+            if (io.MouseWheel && !io.KeyCtrl && context->editorState != EDITOR_STATE_SWIPE_COPY) {
+                const float oldScale = camera.scale;
+                const float scale = oldScale * powf(1.16f, io.MouseWheel);
+                camera.scale = ftMin(100000, ftMax(0.0001f, scale));
+                const ftVector2 cursor(io.MousePos.x - width / 2, height / 2 - io.MousePos.y);
+                camera.center += cursor * (1 / oldScale - 1 / camera.scale);
+                camera.fitOnResize = false;
+            }
+            if (ImGui::IsMouseDragging(2) ||
+                (context->editorState == EDITOR_STATE_MOVE_CAMERA && ImGui::IsMouseDragging(0))) {
+                camera.center -= ftVector2(io.MouseDelta.x, -io.MouseDelta.y) * (1 / camera.scale);
+                camera.fitOnResize = false;
+            }
+        }
+        camera.halfWidth = width / (2 * camera.scale);
+        camera.halfHeight = height / (2 * camera.scale);
+    }
+
+    void Tick(Context* context, float widthPx, float heightPx) {
+        Overlay::NewFrame(widthPx, heightPx);
+        MenuBarGUI(context);
+        const SelectAction action = InspectorGUI(context);
+        UpdateCamera(context, widthPx, heightPx);
+        Camera* camera = &context->camera;
+        float projectionMat[16];
+        GetProjectionMat(camera, projectionMat);
+        Render::SetProjection(&context->renderContext, projectionMat);
+        if (context->showGrid) DrawRuler(context);
+        DrawScene(context);
+
+        if (context->editorState == EDITOR_STATE_SIMULATION_RUNNING) {
             auto start = std::chrono::high_resolution_clock::now();
             context->physicsSystem.step(1.0/60);
             auto finish = std::chrono::high_resolution_clock::now();
@@ -1575,14 +1548,14 @@ namespace Phyvis {
             ++context->faltonInfo.frameCount;
         }
 
-		ImGuiIO io = ImGui::GetIO();
-
-		MouseInput mouseInput;
-		for (int i = 0; i < 2; ++i) {
-			mouseInput.isDown[i] = ImGui::IsMouseDown(i) && !ImGui::GetIO().WantCaptureMouse;
-			mouseInput.isFirstDown[i] = ImGui::IsMouseClicked(i) && !ImGui::GetIO().WantCaptureMouse;
-			mouseInput.isDragging[i] = ImGui::IsMouseDragging(i) && !ImGui::GetIO().WantCaptureMouse;
-			mouseInput.isReleased[i] = ImGui::IsMouseReleased(i) && !ImGui::GetIO().WantCaptureMouse;
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool overCanvas = OverCanvas(context);
+        MouseInput mouseInput{};
+        for (int i = 0; i < 3; ++i) {
+            mouseInput.isDown[i] = overCanvas && ImGui::IsMouseDown(i);
+            mouseInput.isFirstDown[i] = overCanvas && ImGui::IsMouseClicked(i);
+            mouseInput.isDragging[i] = overCanvas && ImGui::IsMouseDragging(i);
+            mouseInput.isReleased[i] = overCanvas && !io.MouseDownOwned[i] && ImGui::IsMouseReleased(i);
 			mouseInput.clickScreenPos[i] = { io.MouseClickedPos[i].x, io.MouseClickedPos[i].y };
 			mouseInput.clickWorldPos[i] = ScreenToWorldSpace(camera, mouseInput.clickScreenPos[i]);
 		}
@@ -1592,10 +1565,10 @@ namespace Phyvis {
 		mouseInput.worldPos = ScreenToWorldSpace(camera, mouseInput.screenPos);
 		mouseInput.prevScreenPos = mouseInput.screenPos - mouseInput.screenDelta;
 		mouseInput.prevWorldPos = mouseInput.worldPos - mouseInput.worldDelta;
-		mouseInput.wheel = io.MouseWheel;
+		mouseInput.wheel = overCanvas ? io.MouseWheel : 0;
 
 		// Implement snap feature
-		if (io.KeyCtrl) {
+		if (overCanvas && io.KeyCtrl) {
 			if (ImGui::IsKeyDown(GLFW_KEY_B)) {
 				int bodyID = -1;
 				if (Entity::PointQueryBody(&context->database,
@@ -1640,10 +1613,8 @@ namespace Phyvis {
 				}
 			}
 
-			float gridScale = pow(2, mouseInput.wheel);
-			if (context->gridSize * gridScale > context->camera.halfWidth / 100) {
-				context->gridSize = context->gridSize * pow(2, mouseInput.wheel);
-			}
+            const float spacing = context->gridSize * powf(2, mouseInput.wheel);
+            if (spacing > 0 && std::isfinite(spacing)) context->gridSize = spacing;
 
 			// Re-parse Input
 			double screenPosX, screenPosY;
@@ -1659,10 +1630,16 @@ namespace Phyvis {
 			
 		}
 
-		ContextMenuGUI(context, mouseInput);
+        StatusBarGUI(context);
 		
+        static Entity::Collider* s_refCollider = nullptr;
+        if (context->editorState != EDITOR_STATE_COPY_BODY) s_refCollider = nullptr;
+        static Entity::Body* s_refBody = nullptr;
+        if (context->editorState != EDITOR_STATE_ADD_COLLIDER) s_refBody = nullptr;
 		static Entity::Body* s_body[2];
 		static int s_bodyCount = 0;
+        if (context->editorState < EDITOR_STATE_ADD_JOINT || context->editorState >= EDITOR_STATE_ADD_JOINT_END)
+            s_bodyCount = 0;
 		if (s_bodyCount > 0) {
 			HighlightBody(context,
 				s_body[0]->bodyID,
@@ -1680,44 +1657,9 @@ namespace Phyvis {
 			for (int i = 0; i < context->selectedBodies.getSize(); ++i) {
 				int bodyID = context->selectedBodies[i];
 				Render::Color color = context->style.hightlightColors[Style::HIGHLIGHT_COLOR_SELECT_BODY];
-				HighlightBody(context, bodyID, color);
-				Entity::Body* body = Entity::GetBody(&context->database, bodyID);
-				Entity::Collider* collider = body->collider;
-				while (collider != nullptr) {
-					ftTransform transform = body->transform * collider->transform;
-					ftShape* shape = collider->shape;
-					Render::Color color = context->style.hightlightColors[Style::HIGHLIGHT_COLOR_HOVER_BODY];
-					color.a = 0.6f;
-					switch (shape->shapeType) {
-					case SHAPE_CIRCLE: {
-						ftCircle* circle = (ftCircle*)shape;
-						Render::DrawSolidCircle(&context->renderContext,
-							transform.center,
-							circle->radius,
-							color);
-						break;
-					}
-					case SHAPE_POLYGON: {
-						ftPolygon* polygon = (ftPolygon*)shape;
-						ftVector2 vertexesInWorldSpace[128];
-						for (int i = 0; i < polygon->numVertex; ++i) {
-							vertexesInWorldSpace[i] = transform * polygon->vertices[i];
-						}
-						Render::DrawSolidPolygon(&context->renderContext,
-							vertexesInWorldSpace,
-							polygon->numVertex,
-							color);
-						break;
-					}
-					}
-					collider = collider->next;
-				}
-			}
-
-			if (context->selectedBodies.getSize() > 0) {
-				BodyInfoGUI(context);
-			}
-		}
+                HighlightBody(context, bodyID, color);
+            }
+        }
 		else if (context->editorState >= EDITOR_STATE_EDIT_JOINT &&
 			context->editorState <= EDITOR_STATE_EDIT_JOINT_END) {
 			
@@ -1731,7 +1673,6 @@ namespace Phyvis {
 				HighlightBody(context,
 					bodyB->bodyID,
 					context->style.hightlightColors[Style::HIGHLIGHT_COLOR_JOINT_BODY_B]);
-				JointInfoGUI(context, joint);
 				switch(joint->jointType) {
 				case Entity::JOINT_TYPE_HINGE: {
 					ftVector2 anchorScreenCoord = WorldToScreenSpace(camera, joint->hinge.anchorPoint);
@@ -1745,7 +1686,7 @@ namespace Phyvis {
 					break;
 				}
 				}
-				if (ImGui::IsKeyReleased(GLFW_KEY_BACKSPACE) && !ImGui::GetIO().WantCaptureKeyboard) {
+				if (ShortcutsEnabled() && ImGui::IsKeyReleased(GLFW_KEY_BACKSPACE)) {
 					Entity::DeleteJoint(&context->database, context->selectedJoint);
 					context->editorState = EDITOR_STATE_EDIT_JOINT;
 					context->selectedJoint = -1;
@@ -1758,7 +1699,7 @@ namespace Phyvis {
         case EDITOR_STATE_EDIT_BODY: {
 
 			int hoveredBodyID = -1;
-			if (PointQueryBody(&context->database, mouseInput.worldPos,
+			if (overCanvas && PointQueryBody(&context->database, mouseInput.worldPos,
 				10 / context->camera.scale,
 				&hoveredBodyID)) {
 				HighlightBody(context, 
@@ -1773,8 +1714,6 @@ namespace Phyvis {
 				Overlay::SelectBox(screenMin, screenMax);
 
 
-				ftVector2 actionMenuPos = WorldToScreenSpace(camera, sumAABB.max);
-				SelectAction action = SelectActionGUI(actionMenuPos);
 				switch (action) {
 				case SELECT_ACTION_MOVE:
 					context->editorState = EDITOR_STATE_TRANSLATE_BODY;
@@ -1808,6 +1747,7 @@ namespace Phyvis {
 					mouseInput.screenPos);
             }
             if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
+                context->showConfig = false;
                 static const float selectAreaThreshold = 0.1f;
 				
 				if (!io.KeyShift) {
@@ -1885,10 +1825,10 @@ namespace Phyvis {
 				}
             }
 
-			if (ImGui::IsKeyReleased(GLFW_KEY_X)) {
+			if (ShortcutsEnabled() && ImGui::IsKeyReleased(GLFW_KEY_X)) {
 				s_isAlignX = !s_isAlignX;
 			}
-			if (ImGui::IsKeyReleased(GLFW_KEY_Y)) {
+			if (ShortcutsEnabled() && ImGui::IsKeyReleased(GLFW_KEY_Y)) {
 				s_isAlignY = !s_isAlignY;
 			}
 
@@ -2100,7 +2040,6 @@ namespace Phyvis {
             break;
         }
         case EDITOR_STATE_COPY_BODY: {
-            static Entity::Collider* s_refCollider = nullptr;
             if (mouseInput.isReleased[MouseInput::RIGHT_BUTTON]) {
                 int refColliderID;
                 if (Entity::PointQueryCollider(&context->database, mouseInput.worldPos, &refColliderID)) {
@@ -2195,16 +2134,9 @@ namespace Phyvis {
             break;
 
         }
-        case EDITOR_STATE_MOVE_CAMERA: {
-            if (mouseInput.isDragging[MouseInput::LEFT_BUTTON]) {
-                ftVector2 dragDelta = { ImGui::GetIO().MouseDelta.x, ImGui::GetIO().MouseDelta.y };
-                dragDelta = ScreenToWorldSpaceDir(camera, dragDelta);
-                context->camera.center -= dragDelta;
-            }
-            context->camera.scale +=  (25 * mouseInput.wheel);
-            if (context->camera.scale < 25) context->camera.scale = 25;
+        case EDITOR_STATE_MOVE_CAMERA:
             break;
-        }
+        case EDITOR_STATE_SIMULATION_PAUSED:
         case EDITOR_STATE_SIMULATION_RUNNING: {
             if (mouseInput.isDragging[MouseInput::LEFT_BUTTON]) {
 				Overlay::SelectBox(mouseInput.clickScreenPos[MouseInput::LEFT_BUTTON],
@@ -2214,16 +2146,16 @@ namespace Phyvis {
                 ftAABB region = ftAABB::Create(mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON], mouseInput.worldPos);
                 context->faltonInfo.selectedColliders.removeAll();
                 context->physicsSystem.regionQuery(region, &context->faltonInfo.selectedColliders);
+                context->showConfig = false;
 				ftContact* selectedContact = nullptr;
 				
             }
 
-            FaltonInfoGUI(widthPx, heightPx, &context->faltonInfo);
+
 
             break;
         }
 		case EDITOR_STATE_ADD_COLLIDER: {
-			static Entity::Body* s_refBody = nullptr;
 
 			if (s_refBody != nullptr) {
 				ftAABB refAABB = GetBodyAABB(s_refBody);
@@ -2392,7 +2324,7 @@ namespace Phyvis {
 		}
 		case EDITOR_STATE_EDIT_JOINT: {
 			int hoveredJointID = -1;
-			if (PointQueryJoint(&context->database,
+			if (overCanvas && PointQueryJoint(&context->database,
 				mouseInput.worldPos,
 				10 / context->camera.scale,
 				&hoveredJointID)) {
@@ -2412,6 +2344,7 @@ namespace Phyvis {
 					&context->selectedJoint)) {
 					context->selectedJoint = -1;
 				} else {
+					context->showConfig = false;
 					Entity::Joint* joint = Entity::GetJoint(&context->database, context->selectedJoint);
 					switch (joint->jointType) {
 						case Entity::JOINT_TYPE_DISTANCE:

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <GL/gl3w.h>
 #include <GLFW/glfw3.h>
 #include "dirent_portable.h"
 
@@ -47,6 +48,7 @@ namespace Phyvis {
         EDITOR_STATE_MOVE_CAMERA,
         EDITOR_STATE_SWIPE_COPY,
         EDITOR_STATE_SIMULATION_RUNNING,
+        EDITOR_STATE_SIMULATION_PAUSED,
         EDITOR_STATE_TOTAL
     };
 
@@ -89,21 +91,6 @@ namespace Phyvis {
 		Entity::JointType jointType;
     };
 
-    struct ControlsConfig {
-        enum Event {
-            EVENT_START,
-            EVENT_RESTART,
-            EVENT_PLAY,
-            EVENT_PAUSE,
-            EVENT_STOP,
-            EVENT_NONE,
-            EVENT_TOTAL
-        };
-
-        bool isRunning;
-        bool isPlaying;
-    };
-
     struct PhysicsConfig {
         ftPhysicsSystem::ftConfig systemConfig;
         ftHierarchicalGrid::ftConfig hierarchicalConfig;
@@ -117,6 +104,9 @@ namespace Phyvis {
         ftVector2 center;
         float halfWidth, halfHeight;
         float scale;
+        bool fitOnResize = false;
+        bool fitRequested = false;
+        ftVector2 canvasSize;
     };
 
     struct FaltonInfo {
@@ -185,7 +175,12 @@ namespace Phyvis {
 
         ftPhysicsSystem::ftConfig faltonConfig;
         ToolsConfig toolsConfig;
-        ControlsConfig controlsConfig;
+        bool startPaused = false;
+        bool showInspector = true;
+        bool showConfig = true;
+        bool showGrid = true;
+        bool showGuides = false;
+        bool openProject = false;
 
 		float gridSize;
 
@@ -204,14 +199,13 @@ namespace Phyvis {
     };
 
 /* window related function */
-    bool ToolsButton(const char* label, bool isSelected);
-    bool ToolsGUI(float positionX, float positionY, ToolsConfig* toolsConfig);
-    ControlsConfig::Event ControlsGUI(ControlsConfig* controlsConfig);
+    bool ToolsGUI(ToolsConfig* toolsConfig);
+    void ControlsGUI(Context* context);
     void BodyInfoGUI(Context* context);
-    void PhysicsConfigGUI(ftPhysicsSystem::ftConfig* config);
+    void PhysicsConfigGUI(ftPhysicsSystem::ftConfig* config, bool* startPaused);
     void MenuBarGUI(Context* context);
-    SelectAction SelectActionGUI(ftVector2 centerPos);
-	void FaltonInfoGUI(float screenWidth, float screenHeight, FaltonInfo* faltonInfo);
+    SelectAction SelectActionGUI();
+    void FaltonInfoGUI(FaltonInfo* faltonInfo);
 
         
     void Init(Context* context, GLFWwindow* window);
