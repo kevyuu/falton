@@ -69,7 +69,7 @@ ftPolygon* ftShapeBuffer::createPolygon() {
 void ftShapeBuffer::destoryCircle(ftCircle *circle) {
     ftCircleElem* elem = (ftCircleElem*) circle;
     int32 next  = elem->next;
-    int32 prev = elem->next;
+    int32 prev = elem->prev;
 
     if (elem->next != NULL_SHAPE) {
         m_circles[next].prev = prev;
