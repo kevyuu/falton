@@ -191,38 +191,7 @@ namespace Phyvis {
         return clicked;
     }
 
-    static const char* toolNames[] = { "Select", "Add body", "Add collider", "Edit joint", "Add joint", "Pan" };
-
-    static void SelectTool(Context* context, ToolType tool) {
-        static const EditorState states[] = {
-            EDITOR_STATE_EDIT_BODY, EDITOR_STATE_ADD_BODY, EDITOR_STATE_ADD_COLLIDER,
-            EDITOR_STATE_EDIT_JOINT, EDITOR_STATE_ADD_JOINT, EDITOR_STATE_MOVE_CAMERA
-        };
-        context->toolsConfig.toolType = tool;
-        context->editorState = states[tool];
-        context->selectedJoint = -1;
-    }
-
-    bool ToolsGUI(ToolsConfig* config) {
-        ImGui::PushItemWidth(176);
-        ImGui::Combo("Shape", (int*)&config->shapeType, Entity::SHAPE_TYPE_LABELS, Entity::SHAPE_TYPE_TOTAL);
-        ImGui::Combo("Body", (int*)&config->bodyType, Entity::BODY_TYPE_LABELS, Entity::BODY_TYPE_TOTAL);
-        ImGui::Combo("Joint", (int*)&config->jointType, Entity::JOINT_TYPE_LABELS, Entity::JOINT_TYPE_TOTAL);
-        ImGui::PopItemWidth();
-        ImGui::Separator();
-        for (int i = 0; i < TOOL_TYPE_TOTAL; ++i) {
-            if (i % 2) ImGui::SameLine();
-            const bool selected = config->toolType == i;
-            if (selected) ImGui::PushStyleColor(ImGuiCol_Text, theme->accent);
-            const bool clicked = ImGui::Button(toolNames[i], ImVec2(118, 30));
-            if (selected) ImGui::PopStyleColor();
-            if (clicked) {
-                config->toolType = (ToolType)i;
-                return true;
-            }
-        }
-        return false;
-    }
+    #include "phyvis_tools.inl"
 
     static void OpenScene(Context* context, const char* name = nullptr) {
         context->selectedBodies.removeAll();
@@ -339,6 +308,7 @@ namespace Phyvis {
         Hint("Space to play or pause");
         if (toggle) {
             if (!active) {
+                context->placement = {};
                 InitFalton(context);
                 context->showConfig = false;
                 context->editorState = context->startPaused ? EDITOR_STATE_SIMULATION_PAUSED
@@ -366,7 +336,8 @@ namespace Phyvis {
     }
 
     static void EmptySceneGUI(Context* context, ImVec2 size) {
-        const float x = (size.x - InspectorWidth(context, size.x) - 344) / 2;
+        const float left = ToolsWidth(context, size.x);
+        const float x = left + (size.x - left - InspectorWidth(context, size.x) - 344) / 2;
         const float y = (size.y + toolbarHeight - statusHeight - 208) / 2;
         ImGui::SetNextWindowPos(ImVec2(x, y));
         ImGui::SetNextWindowSize(ImVec2(344, 208));
@@ -399,8 +370,11 @@ namespace Phyvis {
         const float width = io.DisplaySize.x;
         const bool editing = !IsSimulating(context->editorState);
         const bool shortcuts = ShortcutsEnabled();
-        if (editing && shortcuts && ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false))
-            SelectTool(context, TOOL_TYPE_SELECT);
+        if (editing && shortcuts && !io.KeyCtrl && !io.KeyAlt && !io.KeySuper && !io.KeyShift) {
+            if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) SelectTool(context, TOOL_TYPE_SELECT);
+            for (const auto& tool : toolList)
+                if (ImGui::IsKeyPressed(tool.key, false)) SelectTool(context, tool.type);
+        }
 
         BeginPanel("##Toolbar", ImVec2(0, 0), ImVec2(width, toolbarHeight), ImVec2(16, 12));
         ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -419,18 +393,19 @@ namespace Phyvis {
             ImGui::SetCursorPos(ImVec2(142, 12));
         }
 
-        if (MenuButton("Project    ", 88)) ImGui::OpenPopup("Project menu");
-        ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, toolbarHeight - 4));
         bool save = false;
-        if (ImGui::BeginPopup("Project menu")) {
-            if (ImGui::MenuItem("New", nullptr, false, editing)) OpenScene(context);
-            if (ImGui::MenuItem("Open", "Ctrl+O", false, editing)) context->openProject = true;
-            save = ImGui::MenuItem("Save");
-            if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
-        }
-        ImGui::SameLine();
+        const bool compact = width < 900;
         if (editing) {
+            if (MenuButton("Project    ", 88)) ImGui::OpenPopup("Project menu");
+            ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, toolbarHeight - 4));
+            if (ImGui::BeginPopup("Project menu")) {
+                if (ImGui::MenuItem("New")) OpenScene(context);
+                if (ImGui::MenuItem("Open", "Ctrl+O")) context->openProject = true;
+                save = ImGui::MenuItem("Save");
+                if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
+            ImGui::SameLine();
             const bool middleClick = OverCanvas(context) && !io.MouseDownOwned[2] && ImGui::IsMouseReleased(2)
                 && io.MouseDragMaxDistanceSqr[2] < io.MouseDragThreshold * io.MouseDragThreshold;
             const bool toolsClicked = MenuButton("Tools    ", 76);
@@ -439,17 +414,13 @@ namespace Phyvis {
             Hint("Middle-click in the scene to choose a tool");
             if (ImGui::BeginPopup("Tools menu")) {
                 if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) ImGui::CloseCurrentPopup();
-                if (ToolsGUI(&context->toolsConfig)) {
-                    SelectTool(context, context->toolsConfig.toolType);
-                    ImGui::CloseCurrentPopup();
-                }
+                if (ToolButtons(context, true)) ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
             if (shortcuts && io.KeyCtrl && ImGui::IsKeyPressed(GLFW_KEY_O, false)) context->openProject = true;
         }
         ImGui::SetCursorPos(ImVec2(width / 2 - 130, 12));
         ControlsGUI(context);
-        const bool compact = width < 900;
         ImGui::SetCursorPos(ImVec2(width - (compact ? 234 : 296), 12));
         ThemeMenu(context);
         ImGui::SameLine();
@@ -502,7 +473,7 @@ namespace Phyvis {
         draw->AddLine(ImVec2(0, size.y - statusHeight), ImVec2(size.x, size.y - statusHeight), ImColor(theme->divider));
         const bool paused = context->editorState == EDITOR_STATE_SIMULATION_PAUSED;
         const ImVec4 color = paused ? theme->warning : theme->accent;
-        const char* tool = toolNames[context->toolsConfig.toolType];
+        const char* tool = ActiveTool(context).label;
         switch (context->editorState) {
         case EDITOR_STATE_SIMULATION_RUNNING: tool = "Running"; break;
         case EDITOR_STATE_SIMULATION_PAUSED: tool = "Paused"; break;
@@ -527,7 +498,9 @@ namespace Phyvis {
         }
         if (size.x >= 1190) {
             ImGui::SameLine(502);
-            if (OverCanvas(context)) {
+            if (context->editorState == EDITOR_STATE_ADD_JOINT) {
+                ImGui::TextColored(theme->accent, "%s", ToolHint(context));
+            } else if (OverCanvas(context)) {
                 const ImVec2 mouse = ImGui::GetIO().MousePos;
                 const ftVector2 point = ScreenToWorldSpace(&context->camera, { mouse.x, mouse.y });
                 ImGui::TextDisabled("X  %.2f     Y  %.2f", point.x, point.y);
@@ -957,26 +930,24 @@ namespace Phyvis {
 
     SelectAction SelectActionGUI() {
         const ImVec2 half((ImGui::GetContentRegionAvailWidth() - 8) / 2, 28);
-        const ImVec2 third((ImGui::GetContentRegionAvailWidth() - 16) / 3, 28);
+        const ImVec2 full(ImGui::GetContentRegionAvailWidth(), 28);
         SelectAction result = SELECT_ACTION_NONE;
-        if (ImGui::Button("Move", third)) result = SELECT_ACTION_MOVE;
+        if (ImGui::Button("Move", half)) result = SELECT_ACTION_MOVE;
         ImGui::SameLine();
-        if (ImGui::Button("Rotate", third)) result = SELECT_ACTION_ROTATE;
+        if (ImGui::Button("Rotate", half)) result = SELECT_ACTION_ROTATE;
+        if (ImGui::Button("Flip", half)) result = SELECT_ACTION_FLIP;
         ImGui::SameLine();
-        if (ImGui::Button("Flip", third)) result = SELECT_ACTION_FLIP;
         if (ImGui::Button("Copy", half)) result = SELECT_ACTION_COPY;
-        ImGui::SameLine();
-        if (ImGui::Button("Swipe copy", half)) result = SELECT_ACTION_SWIPE_COPY;
-        if (ImGui::Button("Align horizontally", half)) result = SELECT_ACTION_ALIGN_HORIZONTAL;
-        ImGui::SameLine();
+        if (ImGui::Button("Swipe copy", full)) result = SELECT_ACTION_SWIPE_COPY;
+        if (ImGui::Button("Align horizontally", full)) result = SELECT_ACTION_ALIGN_HORIZONTAL;
         ImGui::PushStyleColor(ImGuiCol_Text, ImColor(theme->danger));
-        if (ImGui::Button("Remove", half)) result = SELECT_ACTION_REMOVE;
+        if (ImGui::Button("Remove", full)) result = SELECT_ACTION_REMOVE;
         ImGui::PopStyleColor();
         return result;
     }
 
-    static SelectAction InspectorGUI(Context* context) {
-        if (!context->showInspector) return SELECT_ACTION_NONE;
+    static void InspectorGUI(Context* context) {
+        if (!context->showInspector) return;
         const ImVec2 size = ImGui::GetIO().DisplaySize;
         const float width = InspectorWidth(context, size.x);
         const float left = size.x - width;
@@ -1007,19 +978,9 @@ namespace Phyvis {
         const bool config = !detail || context->showConfig;
         ImGui::BeginChild(config ? "Settings" : live ? "Performance" : joint ? "Joint" : "Bodies");
         ImGui::PushItemWidth(ImGui::GetContentRegionAvailWidth() * 0.49f);
-        SelectAction action = SELECT_ACTION_NONE;
         if (config) {
             if (live) {
                 ImGui::TextDisabled("Changes apply on restart.");
-            } else if (context->editorState == EDITOR_STATE_ADD_BODY || context->editorState == EDITOR_STATE_ADD_COLLIDER) {
-                const auto& tools = context->toolsConfig;
-                ImGui::TextColored(theme->accent, "%s  /  %s", Entity::BODY_TYPE_LABELS[tools.bodyType],
-                                   Entity::SHAPE_TYPE_LABELS[tools.shapeType]);
-                if (context->editorState == EDITOR_STATE_ADD_COLLIDER)
-                    ImGui::TextWrapped("Right-click a body to attach a collider.");
-                ImGui::TextWrapped("%s", tools.shapeType == Entity::SHAPE_TYPE_POLYGON
-                    ? "Click each vertex. Right-click to finish." : "Drag in the scene to draw the shape.");
-                ImGui::TextDisabled("Esc to return to Select");
             }
             PhysicsConfigGUI(&context->faltonConfig, &context->startPaused);
         } else if (live) {
@@ -1028,13 +989,11 @@ namespace Phyvis {
             EditJointGUI(context, Entity::GetJoint(&context->database, context->selectedJoint));
         } else {
             SectionTitle("Selection");
-            if (context->editorState == EDITOR_STATE_EDIT_BODY) action = SelectActionGUI();
             BodyInfoGUI(context);
         }
         ImGui::PopItemWidth();
         ImGui::EndChild();
         EndPanel();
-        return action;
     }
 
     static void DrawShape(Context* context, ftShape* shape, const ftTransform& world,
@@ -1382,7 +1341,7 @@ namespace Phyvis {
         });
     }
 
-    static void FitScene(Context* context, float canvasWidth, float canvasHeight, float inspectorWidth) {
+    static void FitScene(Context* context, float canvasWidth, float canvasHeight, float horizontalInset) {
         Camera& camera = context->camera;
         ftAABB bounds = ftAABB::Create({ 0, 0 }, { 0, 0 });
         bool empty = true;
@@ -1419,7 +1378,7 @@ namespace Phyvis {
         }
         // The GL projection spans the whole window. Offset its center to put the
         // scene in the unobscured part between the toolbar, inspector and footer.
-        camera.center.x += inspectorWidth / (2 * camera.scale);
+        camera.center.x += horizontalInset / (2 * camera.scale);
         camera.center.y += (toolbarHeight - statusHeight) / (2 * camera.scale);
         camera.fitOnResize = true;
         camera.fitRequested = false;
@@ -1427,7 +1386,7 @@ namespace Phyvis {
 
     static bool OverCanvas(Context* context) {
         const ImGuiIO& io = ImGui::GetIO();
-        return !io.WantCaptureMouse && io.MousePos.x >= 0 && io.MousePos.y >= toolbarHeight
+        return !io.WantCaptureMouse && io.MousePos.x >= ToolsWidth(context, io.DisplaySize.x) && io.MousePos.y >= toolbarHeight
             && io.MousePos.x < io.DisplaySize.x - InspectorWidth(context, io.DisplaySize.x)
             && io.MousePos.y < io.DisplaySize.y - statusHeight;
     }
@@ -1435,15 +1394,18 @@ namespace Phyvis {
     static void UpdateCamera(Context* context, float width, float height) {
         Camera& camera = context->camera;
         const float inspector = InspectorWidth(context, width);
-        const float w = width - inspector;
+        const float tools = ToolsWidth(context, width);
+        const float w = width - inspector - tools;
         const float h = height - toolbarHeight - statusHeight;
+        // Right and left panels shift the visible center in opposite directions.
+        const float inset = inspector - tools;
         const bool resized = camera.canvasSize.x != w || camera.canvasSize.y != h;
         if (camera.fitRequested || (camera.fitOnResize && resized)) {
-            FitScene(context, w, h, inspector);
-        } else if (resized) {
-            const float previousInspector = camera.halfWidth * 2 * camera.scale - camera.canvasSize.x;
-            camera.center.x += (inspector - previousInspector) / (2 * camera.scale);
+            FitScene(context, w, h, inset);
+        } else {
+            camera.center.x += (inset - camera.horizontalInset) / (2 * camera.scale);
         }
+        camera.horizontalInset = inset;
         camera.canvasSize = { w, h };
 
         const ImGuiIO& io = ImGui::GetIO();
@@ -1456,8 +1418,8 @@ namespace Phyvis {
                 camera.center += cursor * (1 / oldScale - 1 / camera.scale);
                 camera.fitOnResize = false;
             }
-            if (ImGui::IsMouseDragging(2) ||
-                (context->editorState == EDITOR_STATE_MOVE_CAMERA && ImGui::IsMouseDragging(0))) {
+            if ((!io.MouseDownOwned[2] && ImGui::IsMouseDragging(2)) ||
+                (context->editorState == EDITOR_STATE_MOVE_CAMERA && !io.MouseDownOwned[0] && ImGui::IsMouseDragging(0))) {
                 camera.center -= ftVector2(io.MouseDelta.x, -io.MouseDelta.y) * (1 / camera.scale);
                 camera.fitOnResize = false;
             }
@@ -1466,10 +1428,13 @@ namespace Phyvis {
         camera.halfHeight = height / (2 * camera.scale);
     }
 
+    #include "phyvis_placement.inl"
+
     void Tick(Context* context, float widthPx, float heightPx) {
         Overlay::NewFrame(widthPx, heightPx);
         MenuBarGUI(context);
-        const SelectAction action = InspectorGUI(context);
+        const SelectAction action = ToolsPanel(context);
+        InspectorGUI(context);
         UpdateCamera(context, widthPx, heightPx);
         Camera* camera = &context->camera;
         float projectionMat[16];
@@ -1498,7 +1463,7 @@ namespace Phyvis {
         for (int i = 0; i < 3; ++i) {
             mouseInput.isDown[i] = overCanvas && ImGui::IsMouseDown(i);
             mouseInput.isFirstDown[i] = overCanvas && ImGui::IsMouseClicked(i);
-            mouseInput.isDragging[i] = overCanvas && ImGui::IsMouseDragging(i);
+            mouseInput.isDragging[i] = overCanvas && !io.MouseDownOwned[i] && ImGui::IsMouseDragging(i);
             mouseInput.isReleased[i] = overCanvas && !io.MouseDownOwned[i] && ImGui::IsMouseReleased(i);
 			mouseInput.clickScreenPos[i] = { io.MouseClickedPos[i].x, io.MouseClickedPos[i].y };
 			mouseInput.clickWorldPos[i] = ScreenToWorldSpace(camera, mouseInput.clickScreenPos[i]);
@@ -1578,22 +1543,6 @@ namespace Phyvis {
 		
         static Entity::Collider* s_refCollider = nullptr;
         if (context->editorState != EDITOR_STATE_COPY_BODY) s_refCollider = nullptr;
-        static Entity::Body* s_refBody = nullptr;
-        if (context->editorState != EDITOR_STATE_ADD_COLLIDER) s_refBody = nullptr;
-		static Entity::Body* s_body[2];
-		static int s_bodyCount = 0;
-        if (context->editorState < EDITOR_STATE_ADD_JOINT || context->editorState >= EDITOR_STATE_ADD_JOINT_END)
-            s_bodyCount = 0;
-		if (s_bodyCount > 0) {
-			HighlightBody(context,
-				s_body[0]->bodyID,
-				context->style.hightlightColors[Style::HIGHLIGHT_COLOR_JOINT_BODY_A]);
-		}
-		if (s_bodyCount > 1) {
-			HighlightBody(context,
-				s_body[1]->bodyID,
-				context->style.hightlightColors[Style::HIGHLIGHT_COLOR_JOINT_BODY_B]);
-		}
 
 		if (context->editorState >= EDITOR_STATE_EDIT_BODY && 
 			context->editorState <= EDITOR_STATE_EDIT_BODY_END) {
@@ -1881,108 +1830,10 @@ namespace Phyvis {
             }
             break;
         }
-        case EDITOR_STATE_ADD_BODY: {
-            if (context->toolsConfig.shapeType == Entity::SHAPE_TYPE_SQUARE) {
-                real width = mouseInput.worldPos.x - mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON].x;
-                real height = mouseInput.worldPos.y - mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON].y;
-				if (io.KeyShift) {
-					if (width * height < 0) width = -1 * height;
-					else width = height;
-				}
-                ftVector2 topLeft = {- width / 2, height / 2};
-                ftVector2 bottomRight = { width / 2, - height / 2};
-				ftVector2 corner1 = mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON];
-				ftVector2 corner2 = corner1 + ftVector2(width, height);
-				ftVector2 rectCenterPos = (corner1 + corner2) / 2;
-
-                if (mouseInput.isDragging[MouseInput::LEFT_BUTTON]) {
-					int bodyType = context->toolsConfig.bodyType;
-                    Render::DrawOutlineRect(&context->renderContext, 
-                                            topLeft + rectCenterPos, 
-                                            bottomRight + rectCenterPos, 
-                                            context->style.bodyColors[bodyType]);
-                }
-                 
-                if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-                    ftPolygon* box = ftPolygon::createBox(topLeft, bottomRight);
-
-                    int bodyID = Entity::AddBody(&context->database, 
-                        ftTransform(rectCenterPos, ftRotation::Angle(0)));
-                    Entity::Body* body = Entity::GetBody(&context->database, bodyID);
-                    body->bodyType = context->toolsConfig.bodyType;
-                    body->mass = 1;
-
-                    int colliderID = Entity::AddCollider(&context->database, bodyID, 
-                        ftTransform({0, 0}, 0), box);
-                    Entity::GetCollider(&context->database, colliderID);
-
-                }
-
-
-            } 
-            else if (context->toolsConfig.shapeType == Entity::SHAPE_TYPE_CIRCLE) {
-				ftVector2 dragDelta = mouseInput.worldPos - mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON];
-                
-                if (mouseInput.isDragging[MouseInput::LEFT_BUTTON]) {
-                    real radius = sqrt(dragDelta.x * dragDelta.x + dragDelta.y * dragDelta.y);
-                    Render::DrawOutlineCircle(&context->renderContext, 
-						mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON], 
-						radius, 
-						context->style.bodyColors[context->toolsConfig.bodyType]);
-                }
-                if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-
-                    real radius = sqrt(dragDelta.x * dragDelta.x + dragDelta.y * dragDelta.y);
-        
-                    ftCircle *shape = ftCircle::create(radius);
-                    
-                    int bodyID = Entity::AddBody(&context->database, 
-                        ftTransform(mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON], ftRotation::Direction(dragDelta)));
-                    Entity::Body* body = Entity::GetBody(&context->database, bodyID);
-                    body->bodyType = context->toolsConfig.bodyType;
-                    body->mass = 1;
-
-                    int colliderID = Entity::AddCollider(&context->database, bodyID, 
-                        ftTransform({0,0}, 0), shape);
-                    Entity::Collider* collider = Entity::GetCollider(&context->database, colliderID);
-                }
-
-            }
-            else if (context->toolsConfig.shapeType == Entity::SHAPE_TYPE_POLYGON) {
-                static ftVector2 s_vertexes[128];
-                static int s_vertexCount = 0;
-                if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-                    s_vertexes[s_vertexCount] = {mouseInput.worldPos.x, mouseInput.worldPos.y};
-                    ++s_vertexCount;
-                }
-                if (mouseInput.isReleased[MouseInput::RIGHT_BUTTON]) {
-                    ftPolygon *shape = ftPolygon::create(s_vertexCount, s_vertexes);
-                    ftMassProperty massProperty = ftMassComputer::computeForPolygon(*shape, 1, ftVector2(0,0));
-
-                    int bodyID = Entity::AddBody(&context->database, 
-                        ftTransform(massProperty.centerOfMass, ftRotation::Angle(0)));
-                    Entity::Body* body = Entity::GetBody(&context->database, bodyID);
-                    body->bodyType = context->toolsConfig.bodyType;
-                    body->mass = massProperty.mass;
-
-                    for (int i = 0;i < shape->numVertex; ++i) {
-                        shape->vertices[i] -= massProperty.centerOfMass;
-                    }
-            
-                    int colliderID = Entity::AddCollider(&context->database, 
-                        bodyID, ftTransform({0, 0}, 0), shape);
-                    Entity::Collider* collider = Entity::GetCollider(&context->database, colliderID);
-                    collider->body = body;
-                    s_vertexCount = 0;
-                }
-
-                Render::DrawOutlinePolygon(&context->renderContext, 
-					s_vertexes,
-					s_vertexCount,
-					context->style.bodyColors[context->toolsConfig.bodyType]);
-            }
+        case EDITOR_STATE_ADD_BODY:
+        case EDITOR_STATE_ADD_COLLIDER:
+            ShapePlacement(context, mouseInput, overCanvas);
             break;
-        }
         case EDITOR_STATE_COPY_BODY: {
             if (mouseInput.isReleased[MouseInput::RIGHT_BUTTON]) {
                 int refColliderID;
@@ -2099,174 +1950,19 @@ namespace Phyvis {
 
             break;
         }
-		case EDITOR_STATE_ADD_COLLIDER: {
-
-			if (s_refBody != nullptr) {
-				ftAABB refAABB = GetBodyAABB(s_refBody);
-				Overlay::SelectBox(WorldToScreenSpace(camera, refAABB.min),
-					WorldToScreenSpace(camera, refAABB.max));
-			}
-
-			switch (context->toolsConfig.shapeType) {
-			case Entity::SHAPE_TYPE_CIRCLE: {
-
-				if (mouseInput.isReleased[MouseInput::RIGHT_BUTTON]) {
-					int refColliderID = -1;
-					if (PointQueryCollider(&context->database, mouseInput.worldPos, &refColliderID)) {
-						Entity::Collider* refCollider = Entity::GetCollider(&context->database, refColliderID);
-						s_refBody = refCollider->body;
-					}
-					else {
-						s_refBody = nullptr;
-					}
-				}
-
-				if (mouseInput.isDragging[MouseInput::LEFT_BUTTON]) {
-					ftVector2 dragDelta = { mouseInput.worldPos.x - mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON].x, mouseInput.worldPos.y - mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON].y };
-					real radius = sqrt(dragDelta.x * dragDelta.x + dragDelta.y * dragDelta.y);
-
-					Render::Color color = context->style.bodyColors[context->toolsConfig.bodyType];
-					if (s_refBody != nullptr)
-						color = context->style.bodyColors[s_refBody->bodyType];
-					Render::DrawOutlineCircle(&context->renderContext,
-						mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON],
-						radius,
-						color);
-				}
-
-				if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-					ftVector2 dragDelta = { mouseInput.worldPos.x - mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON].x, mouseInput.worldPos.y - mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON].y };
-					real radius = sqrt(dragDelta.x * dragDelta.x + dragDelta.y * dragDelta.y);
-
-					ftCircle *shape = ftCircle::create(radius);
-
-					if (s_refBody == nullptr) {
-						int bodyID = Entity::AddBody(&context->database,
-							ftTransform(mouseInput.worldPos, ftRotation::Direction(dragDelta)));
-						s_refBody = Entity::GetBody(&context->database, bodyID);
-						s_refBody->bodyType = context->toolsConfig.bodyType;
-						s_refBody->mass = 1;
-					}
-
-					ftVector2 localPos = mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON] - s_refBody->transform.center;
-					localPos = s_refBody->transform.rotation.invRotate(localPos);
-					real localAngle = ftRotation::Direction(dragDelta).angle - s_refBody->transform.rotation.angle;
-					int colliderID = Entity::AddCollider(&context->database, s_refBody->bodyID,
-						ftTransform(localPos, localAngle), shape);
-					Entity::Collider* collider = Entity::GetCollider(&context->database, colliderID);
-				}
-				break;
-			}
-			case Entity::SHAPE_TYPE_SQUARE: {
-				real width = mouseInput.worldPos.x - mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON].x;
-				real height = mouseInput.worldPos.y - mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON].y;
-				ftVector2 topLeft = { -width / 2, height / 2 };
-				ftVector2 bottomRight = { width / 2, -height / 2 };
-				ftVector2 rectCenterPos = { (mouseInput.worldPos.x + mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON].x) / 2,
-					(mouseInput.worldPos.y + mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON].y) / 2 };
-
-
-				if (mouseInput.isReleased[MouseInput::RIGHT_BUTTON]) {
-					int refColliderID = -1;
-					if (PointQueryCollider(&context->database, mouseInput.worldPos, &refColliderID)) {
-						Entity::Collider* refCollider = Entity::GetCollider(&context->database, refColliderID);
-						s_refBody = refCollider->body;
-					}
-					else {
-						s_refBody = nullptr;
-					}
-				}
-
-				if (mouseInput.isDragging[MouseInput::LEFT_BUTTON]) {
-
-					Render::Color color = context->style.bodyColors[context->toolsConfig.bodyType];
-					if (s_refBody != nullptr)
-						color = context->style.bodyColors[s_refBody->bodyType];
-
-					ftVector2 center = (mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON] + mouseInput.worldPos) / 2;
-					Render::DrawOutlineRect(&context->renderContext,
-						topLeft + center,
-						bottomRight + center,
-						color);
-				}
-
-				if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-
-					ftPolygon* box = ftPolygon::createBox(topLeft, bottomRight);
-					if (s_refBody == nullptr) {
-						int bodyID = Entity::AddBody(&context->database,
-							ftTransform(rectCenterPos, ftRotation::Angle(0)));
-						s_refBody = Entity::GetBody(&context->database, bodyID);
-						s_refBody->bodyType = context->toolsConfig.bodyType;
-						s_refBody->mass = 1;
-					}
-
-					ftVector2 center = (mouseInput.clickWorldPos[MouseInput::LEFT_BUTTON] + mouseInput.worldPos) / 2;
-					ftVector2 localPos = center - s_refBody->transform.center;
-					localPos = s_refBody->transform.rotation.invRotate(localPos);
-					real localAngle = -1 * s_refBody->transform.rotation.angle;
-					int colliderID = Entity::AddCollider(&context->database, s_refBody->bodyID,
-						ftTransform(localPos, localAngle), box);
-					Entity::Collider* collider = Entity::GetCollider(&context->database, colliderID);
-
-				}
-				break;
-			}
-			case Entity::SHAPE_TYPE_POLYGON: {
-				static ftVector2 s_vertexes[20];
-				static int s_vertexCount = 0;
-				if (mouseInput.isReleased[MouseInput::RIGHT_BUTTON]) {
-					if (s_vertexCount == 0) {
-						int refColliderID = -1;
-						if (PointQueryCollider(&context->database, mouseInput.worldPos, &refColliderID)) {
-							Entity::Collider* refCollider = Entity::GetCollider(&context->database, refColliderID);
-							s_refBody = refCollider->body;
-						}
-						else {
-							s_refBody = nullptr;
-						}
-					}
-					else {
-						ftPolygon *shape = ftPolygon::create(s_vertexCount, s_vertexes);
-						ftMassProperty massProperty = ftMassComputer::computeForPolygon(*shape, 1, ftVector2(0, 0));
-
-						if (s_refBody == nullptr) {
-							int bodyID = Entity::AddBody(&context->database,
-								ftTransform(massProperty.centerOfMass, ftRotation::Angle(0)));
-							s_refBody = Entity::GetBody(&context->database, bodyID);
-							s_refBody->bodyType = context->toolsConfig.bodyType;
-							s_refBody->mass = 1;
-						}
-
-						for (int i = 0; i < shape->numVertex; ++i) {
-							shape->vertices[i] -= massProperty.centerOfMass;
-						}
-
-						ftVector2 localPos = massProperty.centerOfMass - s_refBody->transform.center;
-						localPos = s_refBody->transform.rotation.invRotate(localPos);
-						real angle = -1 * s_refBody->transform.rotation.angle;
-
-						int colliderID = Entity::AddCollider(&context->database,
-							s_refBody->bodyID,
-							ftTransform(localPos, angle),
-							shape);
-						s_vertexCount = 0;
-					}
-				}
-				if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-					s_vertexes[s_vertexCount] = { mouseInput.worldPos.x, mouseInput.worldPos.y };
-					++s_vertexCount;
-				}
-				Render::DrawOutlinePolygon(&context->renderContext,
-					s_vertexes,
-					s_vertexCount,
-					context->style.bodyColors[context->toolsConfig.bodyType]);
-				break;
-			}
-			}
-			break;
-		}
-		case EDITOR_STATE_EDIT_JOINT: {
+        case EDITOR_STATE_EDIT_JOINT_HINGE:
+        case EDITOR_STATE_EDIT_JOINT_SPRING:
+        case EDITOR_STATE_EDIT_JOINT_DYNAMO:
+        case EDITOR_STATE_EDIT_JOINT_DISTANCE:
+        case EDITOR_STATE_EDIT_JOINT_PISTON:
+        case EDITOR_STATE_EDIT_JOINT: {
+            if (context->editorState == EDITOR_STATE_EDIT_JOINT_PISTON && context->selectedJoint != -1) {
+                auto* joint = Entity::GetJoint(&context->database, context->selectedJoint);
+                const auto anchor = WorldToScreenSpace(camera, joint->body[0]->transform * joint->piston.localAnchorA);
+                Overlay::PistonAxis(anchor, {joint->piston.axis.x, -joint->piston.axis.y});
+                Overlay::JointToBodyLinkA(anchor, WorldToScreenSpace(camera, joint->body[0]->transform.center));
+                Overlay::JointToBodyLinkB(anchor, WorldToScreenSpace(camera, joint->body[1]->transform.center));
+            }
 			int hoveredJointID = -1;
 			if (overCanvas && PointQueryJoint(&context->database,
 				mouseInput.worldPos,
@@ -2287,6 +1983,7 @@ namespace Phyvis {
 					10 /context->camera.scale,
 					&context->selectedJoint)) {
 					context->selectedJoint = -1;
+                    context->editorState = EDITOR_STATE_EDIT_JOINT;
 				} else {
 					context->showConfig = false;
 					Entity::Joint* joint = Entity::GetJoint(&context->database, context->selectedJoint);
@@ -2312,140 +2009,11 @@ namespace Phyvis {
 
 			break;
 		}
-		case EDITOR_STATE_EDIT_JOINT_HINGE: {
-			if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
+        case EDITOR_STATE_ADD_JOINT:
+            JointPlacement(context, mouseInput, overCanvas);
+            break;
+        }
 
-			}
-			break;
-		}
-		case EDITOR_STATE_EDIT_JOINT_PISTON: {
-			Entity::Joint* joint = Entity::GetJoint(&context->database, context->selectedJoint);
-			ftVector2 screenAnchor = WorldToScreenSpace(camera, joint->body[0]->transform * joint->piston.localAnchorA);
-			ftVector2 screenBodyA = WorldToScreenSpace(camera, joint->body[0]->transform.center);
-			ftVector2 screenBodyB = WorldToScreenSpace(camera, joint->body[1]->transform.center);
-			Overlay::PistonAxis(screenAnchor, {joint->piston.axis.x, -joint->piston.axis.y});
-			Overlay::JointToBodyLinkA(screenAnchor, screenBodyA);
-			Overlay::JointToBodyLinkA(screenAnchor, screenBodyB);
-			if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-
-			}
-			break;
-		}
-		case EDITOR_STATE_ADD_JOINT: {
-			if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-				int bodyID = -1;
-				if (PointQueryBody(&context->database, 
-					mouseInput.worldPos, 
-					10 / context->camera.scale,
-					&bodyID)) {
-					s_body[s_bodyCount] = Entity::GetBody(&context->database, bodyID);
-					++s_bodyCount;
-				}
-			}
-			if (s_bodyCount == 2) {
-				switch (context->toolsConfig.jointType) {
-				case Entity::JOINT_TYPE_HINGE:
-					context->editorState = EDITOR_STATE_ADD_JOINT_HINGE;
-					break;
-				case Entity::JOINT_TYPE_DISTANCE:
-					context->editorState = EDITOR_STATE_ADD_JOINT_DISTANCE;
-					break;
-				case Entity::JOINT_TYPE_DYNAMO:
-					context->editorState = EDITOR_STATE_ADD_JOINT_DYNAMO;
-					break;
-				case Entity::JOINT_TYPE_PISTON:
-					context->editorState = EDITOR_STATE_ADD_JOINT_PISTON;
-					break;
-				case Entity::JOINT_TYPE_SPRING:
-					context->editorState = EDITOR_STATE_ADD_JOINT_SPRING;
-					break;
-				}
-			}
-			break;
-		}
-		case EDITOR_STATE_ADD_JOINT_HINGE: {
-			if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-				Entity::CreateHingeJoint(&context->database,
-					s_body[0]->bodyID,
-					s_body[1]->bodyID,
-					mouseInput.worldPos);
-				s_bodyCount = 0;
-				context->editorState = EDITOR_STATE_ADD_JOINT;
-			}
-			break;
-		}
-		case EDITOR_STATE_ADD_JOINT_DISTANCE: {
-			static ftVector2 s_anchor[2];
-			static int s_anchorCount = 0;
-			if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-				s_anchor[s_anchorCount] = mouseInput.worldPos;
-				++s_anchorCount;
-			}
-			if (s_anchorCount == 2) {
-				ftVector2 localAnchorA = s_body[0]->transform.invTransform(s_anchor[0]);
-				ftVector2 localAnchorB = s_body[1]->transform.invTransform(s_anchor[1]);
-				Entity::CreateDistanceJoint(&context->database,
-					s_body[0]->bodyID,
-					s_body[1]->bodyID,
-					localAnchorA,
-					localAnchorB);
-				s_anchorCount = 0;
-				s_bodyCount = 0;
-				context->editorState = EDITOR_STATE_ADD_JOINT;
-			}
-			break;
-		}
-		case EDITOR_STATE_ADD_JOINT_DYNAMO: {
-			Entity::CreateDynamoJoint(&context->database,
-				s_body[0]->bodyID,
-				s_body[1]->bodyID,
-				0,
-				0);
-			s_bodyCount = 0;
-			context->editorState = EDITOR_STATE_ADD_JOINT;
-			break;
-		}
-		case EDITOR_STATE_ADD_JOINT_PISTON: {
-			if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-				ftVector2 localAnchorA = s_body[0]->transform.invTransform(mouseInput.worldPos);
-				ftVector2 localAnchorB = s_body[1]->transform.invTransform(mouseInput.worldPos);
-				Entity::CreatePistonJoint(&context->database, 
-					s_body[0]->bodyID,
-					s_body[1]->bodyID,
-					localAnchorA,
-					localAnchorB,
-					ftVector2(1, 1).unit());
-				s_bodyCount = 0;
-				context->editorState = EDITOR_STATE_ADD_JOINT;
-			}
-			break;
-		}
-		case EDITOR_STATE_ADD_JOINT_SPRING: {
-			static ftVector2 s_anchor[2];
-			static int s_anchorCount = 0;
-			if (mouseInput.isReleased[MouseInput::LEFT_BUTTON]) {
-				s_anchor[s_anchorCount] = mouseInput.worldPos;
-				++s_anchorCount;
-			}
-			if (s_anchorCount == 2) {
-				ftVector2 localAnchorA = s_body[0]->transform.invTransform(s_anchor[0]);
-				ftVector2 localAnchorB = s_body[1]->transform.invTransform(s_anchor[1]);
-				int jointID = Entity::CreateSpringJoint(&context->database,
-					s_body[0]->bodyID,
-					s_body[1]->bodyID,
-					localAnchorA,
-					localAnchorB);
-				Entity::Joint* joint = Entity::GetJoint(&context->database, jointID);
-				joint->spring.restLength = -1;
-				joint->spring.stiffness = 1;
-				s_anchorCount = 0;
-				s_bodyCount = 0;
-				context->editorState = EDITOR_STATE_ADD_JOINT;
-			}
-			break;
-		}
-		}
-		
 		Render::Render(&context->renderContext);
         Overlay::Render();
 

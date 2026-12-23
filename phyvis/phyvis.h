@@ -39,12 +39,6 @@ namespace Phyvis {
 				EDITOR_STATE_EDIT_JOINT_SPRING,
 				EDITOR_STATE_EDIT_JOINT_END,
 		EDITOR_STATE_ADD_JOINT,
-				EDITOR_STATE_ADD_JOINT_HINGE,
-				EDITOR_STATE_ADD_JOINT_DISTANCE,
-				EDITOR_STATE_ADD_JOINT_DYNAMO,
-				EDITOR_STATE_ADD_JOINT_PISTON,
-				EDITOR_STATE_ADD_JOINT_SPRING,
-				EDITOR_STATE_ADD_JOINT_END,
         EDITOR_STATE_MOVE_CAMERA,
         EDITOR_STATE_SWIPE_COPY,
         EDITOR_STATE_SIMULATION_RUNNING,
@@ -91,6 +85,18 @@ namespace Phyvis {
 		Entity::JointType jointType;
     };
 
+    // In-progress choices belong to one tool and never survive a mode change.
+    struct Placement {
+        Entity::Body* target = nullptr;
+        int bodies[2] = { -1, -1 };
+        int bodyCount = 0;
+        ftVector2 firstAnchor;
+        bool hasAnchor = false;
+        static constexpr int maxVertices = 128;
+        ftVector2 vertices[maxVertices];
+        int vertexCount = 0;
+    };
+
     struct PhysicsConfig {
         ftPhysicsSystem::ftConfig systemConfig;
         ftHierarchicalGrid::ftConfig hierarchicalConfig;
@@ -107,6 +113,7 @@ namespace Phyvis {
         bool fitOnResize = false;
         bool fitRequested = false;
         ftVector2 canvasSize;
+        float horizontalInset = 0;
     };
 
     struct FaltonInfo {
@@ -175,6 +182,7 @@ namespace Phyvis {
 
         ftPhysicsSystem::ftConfig faltonConfig;
         ToolsConfig toolsConfig;
+        Placement placement;
         int themeIndex = 0;
         bool startPaused = false;
         bool showInspector = true;
@@ -200,7 +208,6 @@ namespace Phyvis {
     };
 
 /* window related function */
-    bool ToolsGUI(ToolsConfig* toolsConfig);
     void ControlsGUI(Context* context);
     void BodyInfoGUI(Context* context);
     void PhysicsConfigGUI(ftPhysicsSystem::ftConfig* config, bool* startPaused);
