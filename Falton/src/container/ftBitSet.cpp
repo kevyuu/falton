@@ -23,6 +23,9 @@ void ftBitSet::init(uint32 size) {
 
 void ftBitSet::cleanup() {
     delete[] bitTable;
+    bitTable = nullptr;
+    capacity = 0;
+    nChar = 0;
 }
 
 void ftBitSet::clear() {
@@ -51,6 +54,9 @@ void ftBitSet::resize(int size) {
     bitTable = new char [nChar];
 
     memcpy(bitTable, oldBitTable, nBytesToCopy);
+    if (nChar > nBytesToCopy) {
+        memset(bitTable + nBytesToCopy, 0, nChar - nBytesToCopy);
+    }
 
     delete[] oldBitTable;
 

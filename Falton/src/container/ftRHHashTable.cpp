@@ -101,11 +101,17 @@ void* ftRHHashTable::find(int32 key1, int32 key2) const {
 void ftRHHashTable::remove(int32 key1, int32 key2) {
     int32 hashValue = hash(key1, key2);
     int32 index = hashValue;
-    while ((m_buckets[index].key1 != key1 || m_buckets[index].key2 != key2)) {
+    int32 dib = 0;
+    while ((m_buckets[index].key1 != key1 || m_buckets[index].key2 != key2)
+           && m_buckets[index].object != nullptr
+           && dib <= m_maxDIB) {
+        ++dib;
         ++index;
         index %= m_capacity;
     }
-    removeByIndex(index);
+    if (dib <= m_maxDIB && m_buckets[index].object != nullptr) {
+        removeByIndex(index);
+    }
 }
 
 void ftRHHashTable::removeByIndex(int32 index) {
@@ -125,16 +131,17 @@ void ftRHHashTable::removeByIndex(int32 index) {
 }
 
 int32 ftRHHashTable::hash(int32 key1, int32 key2) const {
+    uint32 u1 = static_cast<uint32>(key1);
+    uint32 u2 = static_cast<uint32>(key2);
+    u1 = ((u1 >> 16) ^ u1) * 0x45d9f3bu;
+    u1 = ((u1 >> 16) ^ u1) * 0x45d9f3bu;
+    u1 = ((u1 >> 16) ^ u1);
+    u2 = ((u2 >> 16) ^ u2) * 0x45d9f3bu;
+    u2 = ((u2 >> 16) ^ u2) * 0x45d9f3bu;
+    u2 = ((u2 >> 16) ^ u2);
+    uint32 key = u1 ^ u2;
 
-    key1 = ((key1 >> 16) ^ key1) * 0x45d9f3b;
-    key1 = ((key1 >> 16) ^ key1) * 0x45d9f3b;
-    key1 = ((key1 >> 16) ^ key1);
-    key2 = ((key2 >> 16) ^ key2) * 0x45d9f3b;
-    key2 = ((key2 >> 16) ^ key2) * 0x45d9f3b;
-    key2 = ((key2 >> 16) ^ key2);
-    int32 key = key1 ^ key2;
-
-    return key % m_capacity;
+    return static_cast<int32>(key % static_cast<uint32>(m_capacity));
 }
 
 uint32 ftRHHashTable::getSize() {
