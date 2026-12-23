@@ -64,12 +64,7 @@ void ftQuadTree::moveShape(ftBroadphaseHandle handle, const ftShape* shape, cons
     if (!isNodeEnclosingObject(pNode, pObj)) {
         removeObjectFromTree(pObj);
         insertObjectToTree(pObj, m_pRoot);
-        ftNode* nodeToRemove = pNode;
-        while (nodeToRemove != m_pRoot) {
-            ftNode* parent = nodeToRemove->pParent;
-            removeNodeIfEmpty(nodeToRemove);
-            nodeToRemove = parent;
-        }
+        removeNodeIfEmpty(pNode);
     } else if (getNodeQuarterArea(pNode) > m_objects[handle].aabb.getArea()){
         //node might previously straddle and now can go deeper in the tree
         removeObjectFromTree(pObj);
@@ -78,6 +73,10 @@ void ftQuadTree::moveShape(ftBroadphaseHandle handle, const ftShape* shape, cons
 }
 
 void ftQuadTree::regionQuery(const ftAABB &region, ftChunkArray<const void *>* results) {
+
+    if (m_nElem == 0 || m_pRoot == nullptr) {
+        return;
+    }
 
     const auto isAABBOverlapWithNode = [] (const ftAABB& aabb, const ftNode& node) -> bool {
         ftVector2 min = node.center - node.halfWidth;
@@ -88,20 +87,22 @@ void ftQuadTree::regionQuery(const ftAABB &region, ftChunkArray<const void *>* r
     };
 
     ftStack<ftNode*> stack;
-    stack.init(2 * m_nodes.getSize());
+    stack.init(m_nodes.getSize());
 
     stack.push(m_pRoot);
 
     while (stack.getSize() > 0) {
         ftNode* pNode = stack.pop();
-        if (pNode != nullptr && isAABBOverlapWithNode(region, *pNode)) {
+        if (isAABBOverlapWithNode(region, *pNode)) {
             for (ftObject* pObject = pNode->pObjects; pObject != nullptr; pObject = pObject->pNext) {
                 if (pObject->aabb.overlap(region)) {
                     results->push(pObject->userdata);
                 }
             }
             for (uint32 i = 0 ; i < 4; ++i) {
-                stack.push(pNode->pChild[i]);
+                if (pNode->pChild[i] != nullptr) {
+                    stack.push(pNode->pChild[i]);
+                }
             }
         }
     }
@@ -226,13 +227,18 @@ void ftQuadTree::removeObjectFromTree(ftObject* pObject) {
 }
 
 void ftQuadTree::removeNodeIfEmpty(ftNode *pNode) {
-    if (pNode->pObjects == nullptr && pNode->getNChild() == 0) {
+    while (pNode != nullptr && pNode != m_pRoot &&
+           pNode->pObjects == nullptr && pNode->getNChild() == 0) {
         ftNode* pParent = pNode->pParent;
-        --pParent->levelChild;
-        for (uint8 i = 0 ; i < 4; ++i) {
-            if (pParent->pChild[i] == pNode) pParent->pChild[i] = nullptr;
+        for (uint8 i = 0; i < 4; ++i) {
+            if (pParent->pChild[i] == pNode) {
+                pParent->pChild[i] = nullptr;
+                --pParent->levelChild;
+                break;
+            }
         }
         freeNode(pNode);
+        pNode = pParent;
     }
 }
 

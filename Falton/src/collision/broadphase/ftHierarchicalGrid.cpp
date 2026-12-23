@@ -76,7 +76,8 @@ ftBroadphaseHandle ftHierarchicalGrid::addShape(const ftShape *shape,
     real height = elem->aabb.max.y - elem->aabb.min.y;
 
     uint32 level = 0;
-    while (m_cellSizeTable[level] < width || m_cellSizeTable[level] < height)
+    while (level + 1 < m_nLevel &&
+           (m_cellSizeTable[level] < width || m_cellSizeTable[level] < height))
     {
         ++level;
     }
