@@ -13,7 +13,7 @@ Falton lets you run the same scene with four different spatial indexes. In **Phy
 1. Download **Falton-Windows-x64.zip** from [Releases](https://github.com/kevyuu/falton/releases). Extract the entire archive into a writable folder. You need Windows x64 and an OpenGL 3.3 graphics driver.
 2. Double-click **Phyvis.exe**. Keep the DLLs beside it.
 3. Choose **Crank demo** on the welcome panel.
-4. Click **Play**. Watch the connecting rod turn the crank's rotation into straight-line motion.
+4. Click **Play**. Watch the [rotating crank drive the piston back and forth](demogif/Piston.gif).
 5. Click **Pause** and drag a box around a body. Expand its entry in **Falton Info** to inspect velocity, contacts, and joints. Click **Resume** to continue.
 
 **Restart** resets the simulation and keeps it playing or paused. **Stop** returns to the original scene for editing. To inspect frame zero, enable **Physics Config → Start Paused** before clicking **Play**.
@@ -43,19 +43,14 @@ While editing, click **New project** (**New** on narrow windows) or press **Ctrl
 
 **Domino demo**, **Theo Jansen demo**, and **Crank demo** are built into the executable and work without a `demo` folder. Each opens an editable copy. **Project → Save** writes a separate `.pvs` file in `./demo`. Use **Project → Open** to load saved projects and the other sample scenes.
 
-| Project | What to look for |
-| --- | --- |
-| [BoxStack](demo/BoxStack.pvs) | Watch contacts settle as the stack comes to rest. |
-| [Friction](demo/Friction.pvs) and [Restitution](demo/Restitution.pvs) | Compare sliding and bounce across bodies with different material properties. |
-| [Dominos](demo/Dominos.pvs) | Follow a chain of impacts through the scene. |
-| [RigidLiquid](demo/RigidLiquid.pvs) | Explore a dense collection of 561 rigid bodies. [Watch the recording](demogif/LIquid.gif) |
-| [TheoJansen](demo/TheoJansen.pvs) | Watch the wheel drive the legs through each stride. |
-
-<p align="center">
-  <img src="demogif/Piston.gif" width="46%" alt="A rotating crank drives a piston back and forth">
-  <img src="demogif/TheoJansen.gif" width="46%" alt="A Theo Jansen walking linkage driven by a central wheel">
-</p>
-<p align="center"><em>Two ways to turn rotation into motion. A slider crank drives a piston, while the Theo Jansen linkage traces a walking gait.</em></p>
+| Project | Preview | What to look for |
+| --- | :---: | --- |
+| [BoxStack](demo/BoxStack.pvs) | <img src="demogif/previews/BoxStack.gif" width="350" alt="Five boxes fall into a stack as orange dots mark their contacts"> | Turn on **Guides** and watch the contact points appear from the bottom up. |
+| [Friction](demo/Friction.pvs) | <img src="demogif/previews/Friction.gif" width="350" alt="Four blocks slide down parallel ramps at different speeds"> | Friction increases from top to bottom. The lowest block stops on the ramp. |
+| [Restitution](demo/Restitution.pvs) | <img src="demogif/previews/Restitution.gif" width="350" alt="Five balls drop together and rebound to different heights"> | Restitution increases from left to right. The rightmost ball bounces highest. |
+| [Dominos](demo/Dominos.pvs) | <img src="demogif/previews/Dominos.gif" width="350" alt="A pendulum knocks over a row of dominoes and a bucket spills its contents"> | Follow the last domino down the ramp. It hits the lever that tips the bucket. |
+| [RigidLiquid](demo/RigidLiquid.pvs) | <img src="demogif/previews/RigidLiquid.gif" width="350" alt="Hundreds of small disks fall into a tank and splash over the rim"> | Watch 558 rigid disks form a wave as they settle in the tank. |
+| [TheoJansen](demo/TheoJansen.pvs) | <img src="demogif/previews/TheoJansen.gif" width="350" alt="A rotating crank drives the legs of a walking linkage"> | Follow one foot through a stride. It moves back along the ground, then lifts and swings forward. |
 
 ## Inside the engine
 
@@ -67,11 +62,7 @@ This influenced several design decisions, including explicit memory management, 
 
 The goal was to gain firsthand experience with the trade-offs between simplicity, control, safety, and maintainability.
 
-### How much of the world moved?
-
-A stack of resting boxes and a container of moving particles ask different things of a collision detector. Falton counts how many shapes moved during a step. Below a configurable threshold it queries the neighborhood of each moved shape. Otherwise it generates candidate pairs for the whole scene. Both paths feed the same [contact update code](Falton/src/collision/ftCollisionSystem.cpp).
-
-To explore the trade-off, open **RigidLiquid**, choose **Dynamic BVH** under **Physics Config → Broadphase**, then start playback. Watch the step-time graph in **Falton Info**. Stop, switch to **Toroidal Grid**, and run the same scene again. The graph measures the entire physics step, including constraint solving.
+### Simulation pipeline
 
 | Stage | Implementation |
 | --- | --- |
@@ -80,7 +71,7 @@ To explore the trade-off, open **RigidLiquid**, choose **Dynamic BVH** under **P
 | Group connected bodies | The [island system](Falton/src/dynamic/ftIslandSystem.cpp) groups bodies connected by contacts and joints so resting groups can sleep. |
 | Solve constraints | The [iterative impulse solver](Falton/src/dynamic/ftConstraintSolver.cpp) reuses impulses from the previous step and resolves friction, restitution, and [five joint types](Falton/src/dynamic/ftJointSolver.cpp). |
 
-Start a code walkthrough at [ftPhysicsSystem::step](Falton/src/dynamic/ftPhysicsSystem.cpp#L379) or see how [Phyvis](phyvis/phyvis.cpp) turns editable scenes into running simulations.
+Start a code walkthrough at [ftPhysicsSystem::step](Falton/src/dynamic/ftPhysicsSystem.cpp#L423) or see how [Phyvis](phyvis/phyvis.cpp) turns editable scenes into running simulations.
 
 ## Build from source
 
