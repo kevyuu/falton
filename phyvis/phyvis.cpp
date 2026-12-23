@@ -1,5 +1,7 @@
 #include "phyvis.h"
 #include "phyvis_overlay.h"
+#include <fstream>
+#include <sstream>
 #include <IMGUI/imgui.h>
 #include <IMGUI/imgui_internal.h>
 #include <GLFW/glfw3.h>
@@ -193,17 +195,18 @@ namespace Phyvis {
 
     #include "phyvis_tools.inl"
 
-    static void OpenScene(Context* context, const char* name = nullptr) {
+    static void OpenScene(Context* context, const char* name = "NewProject", std::istream* scene = nullptr) {
         context->selectedBodies.removeAll();
         SelectTool(context, TOOL_TYPE_SELECT);
         context->showConfig = true;
         Entity::Cleanup(&context->database);
         Entity::Init(&context->database);
-        if (name) {
-            const std::string path = std::string("./demo/") + name + ".pvs";
-            Entity::Load(&context->database, path.c_str());
+        if (scene && !Entity::Load(&context->database, *scene)) {
+            Entity::Cleanup(&context->database);
+            Entity::Init(&context->database);
+            name = "NewProject";
         }
-        snprintf(context->projectName, sizeof(context->projectName), "%s", name ? name : "NewProject");
+        snprintf(context->projectName, sizeof(context->projectName), "%s", name);
         context->camera.fitRequested = true;
     }
 
@@ -246,7 +249,8 @@ namespace Phyvis {
                 ImGui::PopStyleColor(4);
                 if (open) {
                     const auto& file = projects[selected];
-                    OpenScene(context, file.substr(0, file.size() - 4).c_str());
+                    std::ifstream scene("./demo/" + file);
+                    OpenScene(context, file.substr(0, file.size() - 4).c_str(), &scene);
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
