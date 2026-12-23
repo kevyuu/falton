@@ -136,7 +136,7 @@ void ftIDBuffer<T>::removeAll() {
 
 template<typename T>
 void ftIDBuffer<T>::reserve(int newCapacity) {
-	if (newCapacity < capacity) return;
+	if (newCapacity <= capacity) return;
 
 	T* oldBuffer = buffer;
 	buffer = (T*)malloc(newCapacity * sizeof(T));
@@ -147,10 +147,11 @@ void ftIDBuffer<T>::reserve(int newCapacity) {
 	indexMap = (int*)malloc(sizeof(int) * newCapacity);
 	memcpy(indexMap, oldIndexMap, capacity * sizeof(int));
 	free(oldIndexMap);
-	for (int i = size; i < newCapacity - 1; ++i) {
+	for (int i = capacity; i < newCapacity - 1; ++i) {
 		indexMap[i] = i + 1;
 	}
-	indexMap[newCapacity - 1] = END_FREE_LIST;
+	indexMap[newCapacity - 1] = freeID;
+	freeID = capacity;
 
 	int *oldIndexBackMap = indexBackMap;
 	indexBackMap = (int*)malloc(sizeof(int) * newCapacity);

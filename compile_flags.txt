@@ -1,0 +1,4 @@
+-IFalton/include
+-Iexternal
+-Iexternal/ImGui/include
+-Iexternal/GLFW/include

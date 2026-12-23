@@ -69,7 +69,8 @@ ftPolygon* ftShapeBuffer::createPolygon() {
 void ftShapeBuffer::destoryCircle(ftCircle *circle) {
     ftCircleElem* elem = (ftCircleElem*) circle;
     int32 next  = elem->next;
-    int32 prev = elem->next;
+    int32 prev = elem->prev;
+    int32 index = (prev == NULL_SHAPE) ? m_circleHead : m_circles[prev].next;
 
     if (elem->next != NULL_SHAPE) {
         m_circles[next].prev = prev;
@@ -82,13 +83,14 @@ void ftShapeBuffer::destoryCircle(ftCircle *circle) {
     }
 
     elem->next = m_circleFree;
-    m_circleFree = elem->next;
+    m_circleFree = index;
 }
 
 void ftShapeBuffer::destroyPolygon(ftPolygon *polygon) {
     ftPolygonElem* elem = (ftPolygonElem*) polygon;
     int32 next = elem->next;
     int32 prev = elem->prev;
+    int32 index = (prev == NULL_SHAPE) ? m_polygonHead : m_polygons[prev].next;
 
     if (elem->next != NULL_SHAPE) {
         m_polygons[next].prev = prev;
@@ -100,6 +102,13 @@ void ftShapeBuffer::destroyPolygon(ftPolygon *polygon) {
         m_polygons[prev].next = next;
     }
 
+    delete[] polygon->vertices;
+    delete[] polygon->normals;
+    polygon->vertices = nullptr;
+    polygon->normals = nullptr;
+    polygon->numVertex = 0;
+    polygon->area = 0;
+
     elem->next = m_polygonFree;
-    m_polygonFree = elem->next;
+    m_polygonFree = index;
 }

@@ -28,8 +28,6 @@ static void error_callback(int error, const char* description)
 
 int main(int, char**){
 
-    const double FRAME_INTERVAL = 1.0 / 60.0;
-
     // Setup window
     glfwSetErrorCallback(error_callback);
     if (!glfwInit())
@@ -41,16 +39,19 @@ int main(int, char**){
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 #endif
     glfwWindowHint(GLFW_SAMPLES, 4);
-    GLFWwindow* window = glfwCreateWindow(1280, 720, "Falton Debug Visualizer", NULL, NULL);
+    GLFWwindow* window = glfwCreateWindow(1280, 720, "Phyvis  |  Falton Physics", NULL, NULL);
+    if (!window) {
+        glfwTerminate();
+        return 1;
+    }
+    glfwSetWindowSizeLimits(window, 760, 480, GLFW_DONT_CARE, GLFW_DONT_CARE);
     glfwMakeContextCurrent(window);
     gl3wInit();
 
     // Setup ImGui binding
     ImGui_ImplGlfwGL3_Init(window, true);
 
-    ImVec4 clear_color = ImColor(0, 0, 0);
-
-    Phyvis::Context ctx;
+    Phyvis::Context ctx{};
     Phyvis::Init(&ctx, window);
 
     // Main loop
@@ -65,10 +66,14 @@ int main(int, char**){
         int display_w, display_h;
         glfwGetFramebufferSize(window, &display_w, &display_h);
         glViewport(0, 0, display_w, display_h);
-        glClearColor(clear_color.x, clear_color.y, clear_color.z, clear_color.w);
+        const auto& canvas = ctx.style.canvasColor;
+        glClearColor(canvas.r, canvas.g, canvas.b, canvas.a);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        Phyvis::Tick(&ctx, display_w, display_h);
+        // Keep the camera, picking and ImGui in the same logical coordinate space.
+        const ImVec2 size = ImGui::GetIO().DisplaySize;
+        if (size.x > 0 && size.y > 0)
+            Phyvis::Tick(&ctx, size.x, size.y);
         ImGui::Render();
         
         glfwSwapBuffers(window);

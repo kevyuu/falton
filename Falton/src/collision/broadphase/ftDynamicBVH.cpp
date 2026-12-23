@@ -60,6 +60,7 @@ void ftDynamicBVH::findPairs(ftChunkArray<ftBroadPhasePair> *pairs) {
 }
 
 void ftDynamicBVH::regionQuery(const ftAABB& region, ftChunkArray<const void*>* results) {
+    if (m_root == NULL_NODE) return;
 
     ftStack<uint32> stack;
     stack.init(m_nodes.getSize());
@@ -313,8 +314,8 @@ uint32 ftDynamicBVH::rotateLeft(uint32 index) {
 
     uint32 grandLeftIdx = m_nodes[rightIdx].leftChild;
     uint32 grandRightIdx = m_nodes[rightIdx].rightChild;
-    uint32 grandLeftHeight = m_nodes[grandLeftIdx].height;
-    uint32 grandRightHeight = m_nodes[grandRightIdx].height;
+    int32 grandLeftHeight = m_nodes[grandLeftIdx].height;
+    int32 grandRightHeight = m_nodes[grandRightIdx].height;
 
     rightNode->leftChild = index;
     rightNode->parent = node->parent;
@@ -345,8 +346,8 @@ uint32 ftDynamicBVH::rotateRight(uint32 index) {
 
     uint32 grandLeftIdx = m_nodes[leftIdx].leftChild;
     uint32 grandRightIdx = m_nodes[leftIdx].rightChild;
-    uint32 grandLeftHeight = m_nodes[grandLeftIdx].height;
-    uint32 grandRightHeight = m_nodes[grandRightIdx].height;
+    int32 grandLeftHeight = m_nodes[grandLeftIdx].height;
+    int32 grandRightHeight = m_nodes[grandRightIdx].height;
     ftNode* grandLeftNode = &m_nodes[grandLeftIdx];
     ftNode* grandRightNode = &m_nodes[grandRightIdx];
 

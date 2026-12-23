@@ -151,4 +151,5 @@ void ftBodyBuffer::cleanup() {
         element = next;
     }
     bodies = nullptr;
+    size = 0;
 }

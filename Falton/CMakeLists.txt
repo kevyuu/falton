@@ -1,17 +1,25 @@
-file (GLOB_RECURSE SOURCE_FILES src/*.cpp include/*.h)
-
-file (GLOB COLLISION_SOURCES src/collision/*.cpp include/falton/collision/*.h)
-file (GLOB BROADPHASE_SOURCES src/collision/broadphase/*.cpp include/falton/collision/broadphase/*.h)
-file (GLOB CONTAINER_SOURCES src/container/*.cpp include/falton/container/*.h)
-file (GLOB DYNAMIC_SOURCES src/dynamic/*.cpp include/falton/dynamic/*.h)
-file (GLOB JOINT_SOURCES src/joint/*.cpp include/falton/joint/*.h)
-file (GLOB SHAPE_SOURCES src/shape/*.cpp include/falton/shape/*.h)
-
-add_library(falton ${SOURCE_FILES} src/dynamic/ftJointSolver.cpp)
-
-source_group(collision FILES ${COLLISION_SOURCES})
-source_group(collision\\broadphase FILES ${BROADPHASE_SOURCES})
-source_group(container FILES ${CONTAINER_SOURCES})
-source_group(dynamic FILES ${DYNAMIC_SOURCES})
-source_group(joint FILES ${JOINT_SOURCES})
-source_group(shape FILES ${SHAPE_SOURCES})
+add_library(falton STATIC
+    src/collision/broadphase/ftDynamicBVH.cpp
+    src/collision/broadphase/ftHierarchicalGrid.cpp
+    src/collision/broadphase/ftNSquaredBroadphase.cpp
+    src/collision/broadphase/ftQuadTree.cpp
+    src/collision/broadphase/ftToroidalGrid.cpp
+    src/collision/ftCollisionSystem.cpp
+    src/collision/ftContact.cpp
+    src/collision/ftManifoldComputer.cpp
+    src/container/ftBitSet.cpp
+    src/container/ftIntQueue.cpp
+    src/container/ftRHHashTable.cpp
+    src/dynamic/ftBody.cpp
+    src/dynamic/ftConstraintSolver.cpp
+    src/dynamic/ftIslandSystem.cpp
+    src/dynamic/ftJoint.cpp
+    src/dynamic/ftJointSolver.cpp
+    src/dynamic/ftMassComputer.cpp
+    src/dynamic/ftPhysicsSystem.cpp
+    src/shape/ftCircle.cpp
+    src/shape/ftPolygon.cpp
+    src/shape/ftShapeBuffer.cpp
+)
+target_compile_features(falton PUBLIC cxx_std_14)
+target_include_directories(falton PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

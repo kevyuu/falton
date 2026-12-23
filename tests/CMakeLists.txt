@@ -1,0 +1,5 @@
+add_executable(falton_tests smoke.cpp)
+target_link_libraries(falton_tests PRIVATE falton)
+add_test(NAME gravity COMMAND falton_tests gravity)
+add_test(NAME region_query COMMAND falton_tests region_query)
+add_test(NAME circle_contact COMMAND falton_tests circle_contact)

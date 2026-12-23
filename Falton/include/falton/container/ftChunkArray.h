@@ -45,6 +45,8 @@ ftChunkArray<T>::ftChunkArray() {
     this->chunkSize = 0;
     this->nChunk = 0;
     this->capacity = 0;
+    this->chunkCapacity = 0;
+    this->objects = nullptr;
     nObject = 0;
 }
 
@@ -70,7 +72,11 @@ void ftChunkArray<T>::cleanup() {
         }
     }
     nObject = 0;
+    nChunk = 0;
+    capacity = 0;
+    chunkCapacity = 0;
     delete[] objects;
+    objects = nullptr;
 }
 
 template <typename T>
@@ -135,10 +141,10 @@ uint32 ftChunkArray<T>::getSize() const{
 template <typename T>
 void ftChunkArray<T>::reserve(uint32 size) {
     if (size > nObject) nObject = size;
-    int sizeToAllocate = size - this->capacity;
-    if (sizeToAllocate <= 0) return;
-    int chunkToAdd = (sizeToAllocate / this->nChunk) + 1;
-    for (int i=0;i<chunkToAdd;++i) {
+    if (size <= this->capacity) return;
+    uint32 sizeToAllocate = size - this->capacity;
+    uint32 chunkToAdd = (sizeToAllocate + this->chunkSize - 1) / this->chunkSize;
+    for (uint32 i = 0; i < chunkToAdd; ++i) {
         addChunk();
     }
 }

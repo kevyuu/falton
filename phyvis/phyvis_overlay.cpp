@@ -103,7 +103,7 @@ namespace Phyvis {
 			Render::DrawSolidRect(&g_renderContext,
 				ftVector2(4, 4),
 				ftVector2(-4, -4),
-				{ 0.8f, 0.8f, 0.8f, 1.0f });
+				g_Style.colors[COLOR_ID_REF_POINT]);
 			Render::PopTransform(&g_renderContext);
 
 		}
@@ -274,12 +274,12 @@ namespace Phyvis {
 				ftVector2(0, 0),
 				ftVector2(1, 0) * 100,
 				10,
-				{1.0f, 1.0f, 1.0f, 1.0f});
+				g_Style.colors[COLOR_ID_JOINT_JOINT_LINK]);
 			Render::DrawOutlineTriangle(&g_renderContext,
 				ftVector2(100, 0),
 				ftVector2(90, 5),
 				ftVector2(90, -5),
-				{1.0f, 1.0f, 1.0f, 1.0f});
+				g_Style.colors[COLOR_ID_JOINT_JOINT_LINK]);
 			Render::PopTransform(&g_renderContext);
 		}
 
@@ -328,12 +328,12 @@ namespace Phyvis {
 			Render::DrawLine(&g_renderContext,
 				ftVector2(20, 4),
 				ftVector2(localPointB.x - 20, 4),
-				{ 1.0f, 1.0f, 1.0f, 1.0f }
+				g_Style.colors[COLOR_ID_JOINT_JOINT_LINK]
 			);
 			Render::DrawLine(&g_renderContext,
 				ftVector2(20, -4),
 				ftVector2(localPointB.x - 20, -4),
-				{ 1.0f, 1.0f, 1.0f, 1.0f }
+				g_Style.colors[COLOR_ID_JOINT_JOINT_LINK]
 			);
 			Render::PopTransform(&g_renderContext);
 		}
@@ -352,11 +352,11 @@ namespace Phyvis {
 			Render::DrawLine(&g_renderContext,
 				ftVector2(20, 0),
 				(waveDim / 4) + ftVector2(20, 0),
-				{ 0.8f, 0.8f, 0.8f, 0.8f });
+				g_Style.colors[COLOR_ID_JOINT_JOINT_LINK]);
 			Render::DrawLine(&g_renderContext,
 				waveDim / 4 + ftVector2(20, 0),
 				ftVector2((waveDim.x * 0.5) + 20, 8.0f),
-				{ 1.0f, 1.0f,1.0f, 1.0f });
+				g_Style.colors[COLOR_ID_JOINT_JOINT_LINK]);
 
 			for (int i = 0; i < waveNum; ++i) {
 				ftVector2 peakPos1 = { waveDim.x * (i + 0.5f) + 20, 8.0f };
@@ -365,24 +365,24 @@ namespace Phyvis {
 				Render::DrawLine(&g_renderContext,
 					peakPos1,
 					bottomPos,
-					{ 1.0f, 1.0f, 1.0f, 1.0f }
+					g_Style.colors[COLOR_ID_JOINT_JOINT_LINK]
 				);
 				Render::DrawLine(&g_renderContext,
 					bottomPos,
 					peakPos2,
-					{ 1.0f, 1.0f, 1.0f, 1.0f }
+					g_Style.colors[COLOR_ID_JOINT_JOINT_LINK]
 				);
 			}
 
 			Render::DrawLine(&g_renderContext, 
 				localPointB - ftVector2(20, 0),
 				localPointB - waveDim / 4 - ftVector2(20, 0),
-				{ 1.0f, 1.0f, 1.0f, 1.0f }
+				g_Style.colors[COLOR_ID_JOINT_JOINT_LINK]
 			);
 			Render::DrawLine(&g_renderContext,
 				localPointB - waveDim / 4 - ftVector2(20, 0),
 				ftVector2(waveDim.x * (waveNum + 0.5f) + 20 , 8.0f),
-				{ 1.0f, 1.0f,1.0f, 1.0f });
+				g_Style.colors[COLOR_ID_JOINT_JOINT_LINK]);
 
 			Render::PopTransform(&g_renderContext);
 		}

@@ -1,4 +1,6 @@
 #include "phyvis_entity.h"
+#include <iomanip>
+#include <iostream>
 
 namespace Phyvis {
 	namespace Entity {
@@ -168,42 +170,34 @@ namespace Phyvis {
 			fclose(file);
 		}
 
-		void Load(Database* database, const char* filepath) {
-			FILE* file = fopen(filepath, "r");
-			if (file == NULL) return;
+		// Saved files and compiled-in starters use the same PVS format.
+		bool Load(Database* database, std::istream& input) {
 			int bodyCount, colliderCount, jointCount;
-			fscanf(file, "%d %d %d", &bodyCount, &colliderCount,& jointCount);
+			if (!(input >> bodyCount >> colliderCount >> jointCount) ||
+				bodyCount < 0 || colliderCount < 0 || jointCount < 0) return false;
 
 			database->bodies.removeAll();
 			database->bodies.reserve(bodyCount);
-
 			database->colliders.removeAll();
 			database->colliders.reserve(colliderCount);
-
 			database->joints.removeAll();
 			database->joints.reserve(jointCount);
-
-			std::cout << "Collider Count : " << colliderCount << std::endl;
 
 			for (int i = 0; i < bodyCount; ++i) {
 				int bodyID = database->bodies.alloc();
 				Body* body = database->bodies.getAddress(bodyID);
-				body->bodyID = bodyID;
-				fscanf(file, "%s", body->alias);
-				fscanf(file, "%d", &body->bodyType);
-				fscanf(file, "%f", &body->mass);
-				fscanf(file, "%f %f", &body->transform.center.x, &body->transform.center.y);
+				int type, colliderOffset;
 				real angle;
-				fscanf(file, "%f", &angle);
+				input >> std::setw(sizeof(body->alias)) >> body->alias >> type >> body->mass
+					>> body->transform.center.x >> body->transform.center.y >> angle
+					>> body->velocity.x >> body->velocity.y >> body->isCustomCenterOfMass
+					>> body->centerOfMass.x >> body->centerOfMass.y >> colliderOffset;
+				if (!input || type < 0 || type >= BODY_TYPE_TOTAL || colliderOffset >= colliderCount)
+					return false;
+				body->bodyID = bodyID;
+				body->bodyType = static_cast<BodyType>(type);
 				body->transform.rotation = ftRotation::Angle(angle);
-				fscanf(file, "%f %f", &body->velocity.x, &body->velocity.y);
-				fscanf(file, "%d", &body->isCustomCenterOfMass);
-				fscanf(file, "%f %f", &body->centerOfMass.x, &body->centerOfMass.y);
-
-				int colliderOffset;
-				fscanf(file, "%d", &colliderOffset);
-				if (colliderOffset < 0) body->collider = nullptr;
-				else body->collider = database->colliders.buffer + colliderOffset;
+				body->collider = colliderOffset < 0 ? nullptr : database->colliders.buffer + colliderOffset;
 				body->joint = nullptr;
 			}
 
@@ -211,104 +205,79 @@ namespace Phyvis {
 				int colliderID = database->colliders.alloc();
 				Collider* collider = database->colliders.getAddress(colliderID);
 				collider->colliderID = colliderID;
-
-				fscanf(file, "%s", collider->alias);
-
-				int bodyOffset;
-				fscanf(file, "%d", &bodyOffset);
+				int bodyOffset, shapeType;
+				real angle;
+				input >> std::setw(sizeof(collider->alias)) >> collider->alias >> bodyOffset
+					>> collider->transform.center.x >> collider->transform.center.y >> angle
+					>> collider->friction >> collider->restitution
+					>> collider->group >> collider->category >> collider->mask >> shapeType;
+				if (!input || bodyOffset < 0 || bodyOffset >= bodyCount) return false;
 				Body* body = database->bodies.buffer + bodyOffset;
 				collider->body = body;
 				body->collider = collider;
-
 				sprintf(collider->alias, "Collider%d", i);
-				fscanf(file, "%f %f", &collider->transform.center.x, &collider->transform.center.y); \
-					real angle;
-				fscanf(file, "%f", &angle);
 				collider->transform.rotation = ftRotation::Angle(angle);
-				fscanf(file, "%f", &collider->friction);
-				fscanf(file, "%f", &collider->restitution);
-				fscanf(file, "%d", &collider->group);
-				fscanf(file, "%d", &collider->category);
-				fscanf(file, "%d", &collider->mask);
-
-				int shapeType;
-				fscanf(file, "%d", &shapeType);
 				if (shapeType == SHAPE_CIRCLE) {
 					real radius;
-					fscanf(file, "%f", &radius);
+					if (!(input >> radius)) return false;
 					collider->shape = ftCircle::create(radius);
-				}
-				else {
-					ftVector2 vertexes[128];
-					int vertexCount;
-					fscanf(file, "%d", &vertexCount);
-					for (int j = 0; j < vertexCount; ++j) {
-						fscanf(file, "%f %f", &(vertexes[j]).x, &(vertexes[j]).y);
-					}
-					collider->shape = ftPolygon::create(vertexCount, vertexes);
+				} else if (shapeType == SHAPE_POLYGON) {
+					ftVector2 vertices[128];
+					int count;
+					if (!(input >> count) || count < 3 || count > 128) return false;
+					for (int j = 0; j < count; ++j)
+						if (!(input >> vertices[j].x >> vertices[j].y)) return false;
+					collider->shape = ftPolygon::create(count, vertices);
+				} else {
+					return false;
 				}
 				collider->spatialID = database->spatialIndex.addShape(collider->shape,
-					body->transform * collider->transform,
-					(void*)colliderID);
+					body->transform * collider->transform, reinterpret_cast<void*>(intptr_t(colliderID)));
 
-				int prevColliderOffset, nextColliderOffset;
-				fscanf(file, "%d", &prevColliderOffset);
-				fscanf(file, "%d", &nextColliderOffset);
-				if (prevColliderOffset < 0) collider->prev = nullptr;
-				else collider->prev = database->colliders.buffer + prevColliderOffset;
-				if (nextColliderOffset < 0) collider->next = nullptr;
-				else collider->next = database->colliders.buffer + nextColliderOffset;
+				int prev, next;
+				if (!(input >> prev >> next) || prev >= colliderCount || next >= colliderCount) return false;
+				collider->prev = prev < 0 ? nullptr : database->colliders.buffer + prev;
+				collider->next = next < 0 ? nullptr : database->colliders.buffer + next;
 			}
 
 			for (int i = 0; i < jointCount; ++i) {
-				char jointAlias[512];
-				fscanf(file,"%s", jointAlias);
-				JointType jointType;
-				fscanf(file, "%d", &jointType);
-				int bodyOffset[2];
-				fscanf(file, "%d %d", &bodyOffset[0], &bodyOffset[1]);
-				Body* body[2] = {
-					&database->bodies.buffer[bodyOffset[0]],
-					&database->bodies.buffer[bodyOffset[1]]
-				};
-				int jointID = CreateJoint(database, body[0]->bodyID, body[1]->bodyID);
-				Joint* joint = GetJoint(database, jointID);
-				strcpy(joint->alias, jointAlias);
-				joint->jointType = jointType;
-				switch (jointType) {
+				char alias[sizeof(Joint::alias)];
+				int type, a, b;
+				input >> std::setw(sizeof(alias)) >> alias >> type >> a >> b;
+				if (!input || a < 0 || a >= bodyCount || b < 0 || b >= bodyCount ||
+					type < 0 || type >= JOINT_TYPE_TOTAL) return false;
+				int id = CreateJoint(database, database->bodies.buffer[a].bodyID, database->bodies.buffer[b].bodyID);
+				Joint* joint = GetJoint(database, id);
+				strcpy(joint->alias, alias);
+				joint->jointType = static_cast<JointType>(type);
+				switch (joint->jointType) {
 				case JOINT_TYPE_HINGE:
-					fscanf(file, "%f %f", &joint->hinge.anchorPoint.x, &joint->hinge.anchorPoint.y);
-					fscanf(file, "%f", &joint->hinge.torqueFriction);
-					fscanf(file, "%d", &joint->hinge.enableLimit);
-					fscanf(file, "%f", &joint->hinge.upperLimit);
-					fscanf(file, "%f", &joint->hinge.lowerLimit);
+					input >> joint->hinge.anchorPoint.x >> joint->hinge.anchorPoint.y
+						>> joint->hinge.torqueFriction >> joint->hinge.enableLimit
+						>> joint->hinge.upperLimit >> joint->hinge.lowerLimit;
 					break;
 				case JOINT_TYPE_DISTANCE:
-					fscanf(file, "%f %f", &joint->distance.localAnchorA.x, &joint->distance.localAnchorA.y);
-					fscanf(file, "%f %f", &joint->distance.localAnchorB.x, &joint->distance.localAnchorB.y);
-					fscanf(file, "%d", &joint->distance.isCustomDistance);
-					fscanf(file, "%f", &joint->distance.distance);
+					input >> joint->distance.localAnchorA.x >> joint->distance.localAnchorA.y
+						>> joint->distance.localAnchorB.x >> joint->distance.localAnchorB.y
+						>> joint->distance.isCustomDistance >> joint->distance.distance;
 					break;
 				case JOINT_TYPE_DYNAMO:
-					fscanf(file, "%f %f", &joint->dynamo.targetRate,
-						&joint->dynamo.maxTorque);
+					input >> joint->dynamo.targetRate >> joint->dynamo.maxTorque;
 					break;
 				case JOINT_TYPE_PISTON:
-					fscanf(file, "%f %f", &joint->piston.axis.x, &joint->piston.axis.y);
-					fscanf(file, "%f %f", &joint->piston.localAnchorA.x, &joint->piston.localAnchorA.y);
-					fscanf(file, "%f %f", &joint->piston.localAnchorB.x, &joint->piston.localAnchorB.y);
+					input >> joint->piston.axis.x >> joint->piston.axis.y
+						>> joint->piston.localAnchorA.x >> joint->piston.localAnchorA.y
+						>> joint->piston.localAnchorB.x >> joint->piston.localAnchorB.y;
 					break;
 				case JOINT_TYPE_SPRING:
-					fscanf(file, "%f %f\n", &joint->spring.localAnchorA.x, &joint->spring.localAnchorA.y);
-					fscanf(file, "%f %f\n", &joint->spring.localAnchorB.x, &joint->spring.localAnchorB.y);
-					fscanf(file, "%f\n", &joint->spring.stiffness);
-					fscanf(file, "%f\n", &joint->spring.restLength);
+					input >> joint->spring.localAnchorA.x >> joint->spring.localAnchorA.y
+						>> joint->spring.localAnchorB.x >> joint->spring.localAnchorB.y
+						>> joint->spring.stiffness >> joint->spring.restLength;
 					break;
 				}
-
-
+				if (!input) return false;
 			}
-			fclose(file);
+			return true;
 		}
 
 		int AddBody(Database* database, ftTransform transform) {

@@ -48,7 +48,7 @@ private:
 
         uint32 leftChild;
         uint32 rightChild;
-        uint32 height;
+        int32 height;
 
         const void *userData;
     };
@@ -77,7 +77,7 @@ private:
     void computePairs(uint32 root, ftChunkArray<ftBroadPhasePair> *pairs);
 
     //configuration
-    real aabbExtension;
+    real aabbExtension = 0.05;
 };
 
 
@@ -85,8 +85,8 @@ inline void ftDynamicBVH::recomputeHeightAndAABB(uint32 index) {
     uint32 leftIdx = m_nodes[index].leftChild;
     uint32 rightIdx = m_nodes[index].rightChild;
 
-    uint32 leftHeight = m_nodes[leftIdx].height;
-    uint32 rightHeight = m_nodes[rightIdx].height;
+    int32 leftHeight = m_nodes[leftIdx].height;
+    int32 rightHeight = m_nodes[rightIdx].height;
 
     m_nodes[index].height = ftMax(leftHeight, rightHeight) + 1;
 

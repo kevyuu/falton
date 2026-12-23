@@ -3,6 +3,8 @@
 //
 #pragma once
 
+#include <falton/setting.h>
+
 template <typename Data>
 class ftStack {
 public:
@@ -19,9 +21,9 @@ public:
     ~ftStack();
 
 private:
-    Data *data;
-    uint32 m_capacity;
-    uint32 m_nObject;
+    Data *data = nullptr;
+    uint32 m_capacity = 0;
+    uint32 m_nObject = 0;
 };
 
 template <typename Data>
@@ -36,6 +38,7 @@ void ftStack<Data>::cleanup() {
     m_capacity = 0;
     m_nObject = 0;
     delete[] data;
+    data = nullptr;
 }
 
 template <typename Data>

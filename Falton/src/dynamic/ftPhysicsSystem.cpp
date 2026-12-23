@@ -10,7 +10,7 @@
 
 void ftPhysicsSystem::setConfiguration(const ftConfig &config)
 {
-    
+
     m_contactSolver.setConfiguration(config.solverConfig);
     m_collisionSystem.setConfiguration(config.collisionConfig);
 
@@ -49,7 +49,7 @@ void ftPhysicsSystem::shutdown()
 
     m_contactSolver.shutdown();
     m_collisionSystem.shutdown();
-    
+
     auto deleteColliders = [](ftBody *body) {
         for (ftCollider *collider = body->colliders; collider != nullptr;)
         {
@@ -71,10 +71,10 @@ void ftPhysicsSystem::shutdown()
 
     m_islandSystem.shutdown();
 
-    m_joints.cleanup();
-    for (int i = 0; i < m_joints.getSize(); ++i) {
+    for (uint32 i = 0; i < m_joints.getSize(); ++i) {
         delete m_joints[i];
     }
+    m_joints.cleanup();
 
     m_shapeBuffer.cleanup();
 }
@@ -142,9 +142,15 @@ void ftPhysicsSystem::destroyBody(ftBody *body)
     for (ftContactEdge *cEdge = body->contactList; cEdge != nullptr;)
     {
         ftContactEdge *next = cEdge->next;
+        ftContact *contact = cEdge->contact;
         m_islandSystem.removeContact(cEdge->contact);
-        m_collisionSystem.destroyContact(cEdge->contact);
+        m_collisionSystem.destroyContact(contact);
         cEdge = next;
+    }
+
+    while (body->jointList != nullptr)
+    {
+        destroyJoint(body->jointList->joint);
     }
 
     for (ftCollider *collider = body->colliders; collider != nullptr;)
@@ -164,6 +170,8 @@ void ftPhysicsSystem::destroyBody(ftBody *body)
         bodyBuffer = &(m_staticBodies);
     else if (body->bodyType == KINEMATIC)
         bodyBuffer = &(m_kinematicBodies);
+    else if (body->activationState == SLEEP)
+        bodyBuffer = &(m_sleepingBodies);
     else
         bodyBuffer = &(m_dynamicBodies);
 
@@ -201,13 +209,16 @@ void ftPhysicsSystem::destroyCollider(ftCollider *collider)
 {
     ftAssert(collider != nullptr, "");
     ftBody *body = collider->body;
-    for (ftContactEdge *cEdge = body->contactList; cEdge != nullptr; cEdge = cEdge->next)
+    for (ftContactEdge *cEdge = body->contactList; cEdge != nullptr;)
     {
-        if (cEdge->contact->userdataA == collider)
+        ftContactEdge *next = cEdge->next;
+        ftContact *contact = cEdge->contact;
+        if (contact->userdataA == collider || contact->userdataB == collider)
         {
-            m_islandSystem.removeContact(cEdge->contact);
-            m_collisionSystem.destroyContact(cEdge->contact);
+            m_islandSystem.removeContact(contact);
+            m_collisionSystem.destroyContact(contact);
         }
+        cEdge = next;
     }
 
     m_collisionSystem.removeShape(collider->collisionHandle);
@@ -222,6 +233,8 @@ void ftPhysicsSystem::destroyCollider(ftCollider *collider)
         body->colliders = collider->next;
     else
         prev->next = collider->next;
+
+    delete collider;
 }
 
 ftShape *ftPhysicsSystem::createShape(ftShape *shape)
@@ -255,15 +268,24 @@ void ftPhysicsSystem::destroyShape(ftShape *shape)
     {
         ftCircle *circle = (ftCircle *)shape;
         m_shapeBuffer.destoryCircle(circle);
+        break;
     }
     case SHAPE_POLYGON:
     {
         ftPolygon *polygon = (ftPolygon *)shape;
         m_shapeBuffer.destroyPolygon(polygon);
+        break;
     }
     default:
         break;
     }
+}
+
+void ftPhysicsSystem::registerJoint(ftJoint *joint)
+{
+    joint->listIndex = m_joints.push();
+    m_joints[joint->listIndex] = joint;
+    m_islandSystem.addJoint(joint);
 }
 
 ftHingeJoint *ftPhysicsSystem::createHingeJoint(ftBody *bodyA,
@@ -273,8 +295,7 @@ ftHingeJoint *ftPhysicsSystem::createHingeJoint(ftBody *bodyA,
     ftAssert(bodyA != nullptr, "");
     ftAssert(bodyB != nullptr, "");
     ftHingeJoint *joint = ftHingeJoint::create(bodyA, bodyB, anchorPoint);
-    m_joints.push(joint);
-    m_islandSystem.addJoint(joint);
+    registerJoint(joint);
     return joint;
 }
 
@@ -285,8 +306,7 @@ ftDistanceJoint *ftPhysicsSystem::createDistanceJoint(ftBody *bodyA, ftBody *bod
     ftAssert(bodyA != nullptr, "");
     ftAssert(bodyB != nullptr, "");
     ftDistanceJoint *joint = ftDistanceJoint::create(bodyA, bodyB, localAnchorA, localAnchorB);
-    m_joints.push(joint);
-    m_islandSystem.addJoint(joint);
+    registerJoint(joint);
     return joint;
 }
 
@@ -297,8 +317,7 @@ ftSpringJoint *ftPhysicsSystem::createSpringJoint(ftBody *bodyA, ftBody *bodyB,
     ftAssert(bodyA != nullptr, "");
     ftAssert(bodyB != nullptr, "");
     ftSpringJoint *joint = ftSpringJoint::create(bodyA, bodyB, localAnchorA, localAnchorB);
-    m_joints.push(joint);
-    m_islandSystem.addJoint(joint);
+    registerJoint(joint);
     return joint;
 }
 
@@ -310,26 +329,51 @@ ftDynamoJoint *ftPhysicsSystem::createDynamoJoint(ftBody *bodyA,
     ftAssert(bodyA != nullptr, "");
     ftAssert(bodyB != nullptr, "");
     ftDynamoJoint *joint = ftDynamoJoint::create(bodyA, bodyB, targetRate, maxTorque);
-    m_joints.push(joint);
-    m_islandSystem.addJoint(joint);
+    registerJoint(joint);
     return joint;
 }
 
-ftPistonJoint* ftPhysicsSystem::createPistonJoint(ftBody* bodyA, 
-                                ftBody* bodyB, 
-                                ftVector2 localAnchorA, 
-                                ftVector2 localAnchorB, 
+ftPistonJoint* ftPhysicsSystem::createPistonJoint(ftBody* bodyA,
+                                ftBody* bodyB,
+                                ftVector2 localAnchorA,
+                                ftVector2 localAnchorB,
                                 ftVector2 axis) {
     ftAssert(bodyA != nullptr, "");
     ftAssert(bodyB != nullptr, "");
     ftPistonJoint *joint = ftPistonJoint::create(bodyA, bodyB, axis, localAnchorA, localAnchorB);
-    m_joints.push(joint);
-    m_islandSystem.addJoint(joint);
+    registerJoint(joint);
     return joint;
 }
 
 void ftPhysicsSystem::destroyJoint(ftJoint* joint) {
-    ftAssert(joint != nullptr, "Cannot destory null joint");
+    ftAssert(joint != nullptr, "Cannot destroy null joint");
+
+    ftBody *bodyA = joint->bodyA;
+    ftBody *bodyB = joint->bodyB;
+    if (bodyA != nullptr && bodyA->bodyType == DYNAMIC && bodyA->activationState == SLEEP)
+    {
+        bodyA->activationState = ACTIVE;
+        bodyA->sleepTimer = 0.0f;
+        m_sleepingBodies.unlink(bodyA);
+        m_dynamicBodies.insert(bodyA);
+    }
+    if (bodyB != nullptr && bodyB->bodyType == DYNAMIC && bodyB->activationState == SLEEP)
+    {
+        bodyB->activationState = ACTIVE;
+        bodyB->sleepTimer = 0.0f;
+        m_sleepingBodies.unlink(bodyB);
+        m_dynamicBodies.insert(bodyB);
+    }
+
+    m_islandSystem.removeJoint(joint);
+
+    uint32 lastIndex = m_joints.getSize() - 1;
+    ftJoint *lastJoint = m_joints[lastIndex];
+    lastJoint->listIndex = joint->listIndex;
+    m_joints[joint->listIndex] = lastJoint;
+    m_joints.remove();
+
+    delete joint;
 }
 
 void ftPhysicsSystem::iterateBody(ftBodyIterFunc iterFunc, void *data)
@@ -504,7 +548,7 @@ void ftPhysicsSystem::integratePosition(real dt)
 
         ftVector2 worldCom = body->transform * body->centerOfMass;
         worldCom += body->velocity * dt;
-        
+
         body->transform.rotation += body->angularVelocity * dt;
         body->transform.center = worldCom + (body->transform.rotation * (body->centerOfMass * -1));
     };

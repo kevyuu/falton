@@ -52,8 +52,9 @@ void ftNSquaredBroadphase::moveShape(ftBroadphaseHandle handle, const ftShape* s
 void ftNSquaredBroadphase::findPairs(ftChunkArray<ftBroadPhasePair> *pairs) {
 
     ftBroadPhasePair pair;
-    for (uint32 i=0;i< m_nShape;++i) {
-        for (uint32 j = i+1; j < m_nShape; ++j) {
+    uint32 elemCount = m_elements.getSize();
+    for (uint32 i = 0; i < elemCount; ++i) {
+        for (uint32 j = i + 1; j < elemCount; ++j) {
             ftElem* elem1 = &m_elements[i];
             ftElem* elem2 = &m_elements[j];
             if (elem1->isAllocated && elem2->isAllocated
@@ -67,7 +68,8 @@ void ftNSquaredBroadphase::findPairs(ftChunkArray<ftBroadPhasePair> *pairs) {
 }
 
 void ftNSquaredBroadphase::regionQuery(const ftAABB &region, ftChunkArray<const void *> *results) {
-    for (uint32 i = 0; i < m_nShape; ++i) {
+    uint32 elemCount = m_elements.getSize();
+    for (uint32 i = 0; i < elemCount; ++i) {
         if (m_elements[i].isAllocated && region.overlap(m_elements[i].aabb)) {
             results->push(m_elements[i].userdata);
         }

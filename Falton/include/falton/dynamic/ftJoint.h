@@ -2,7 +2,8 @@
 
 #include "falton/setting.h"
 #include "falton/math.h"
-#include "falton/dynamic/ftBody.h"
+
+struct ftBody;
 
 struct ftJoint
 {
@@ -24,6 +25,9 @@ struct ftJoint
     ftBody *bodyB;
 
     int32 islandIndex;
+    uint32 listIndex;
+
+    virtual ~ftJoint() = default;
 };
 
 struct ftJointEdge

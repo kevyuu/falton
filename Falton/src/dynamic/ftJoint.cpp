@@ -1,4 +1,5 @@
 #include "falton/dynamic/ftJoint.h"
+#include "falton/dynamic/ftBody.h"
 
 ftDistanceJoint *ftDistanceJoint::create(ftBody *bodyA,
                                          ftBody *bodyB,
@@ -6,12 +7,14 @@ ftDistanceJoint *ftDistanceJoint::create(ftBody *bodyA,
                                          ftVector2 localAnchorB)
 {
     ftDistanceJoint *joint = new ftDistanceJoint;
+    *joint = {};
     joint->jointType = ftJoint::DISTANCE_JOINT;
     joint->bodyA = bodyA;
     joint->bodyB = bodyB;
     joint->localAnchorA = localAnchorA;
     joint->localAnchorB = localAnchorB;
     joint->distance = (bodyA->transform * localAnchorA - bodyB->transform * localAnchorB).magnitude();
+    joint->iAcc = 0;
 
     return joint;
 }
@@ -22,6 +25,7 @@ ftDynamoJoint *ftDynamoJoint::create(ftBody *bodyA,
                                      real maxTorque)
 {
     ftDynamoJoint *joint = new ftDynamoJoint;
+    *joint = {};
     joint->jointType = ftJoint::DYNAMO_JOINT;
     joint->bodyA = bodyA;
     joint->bodyB = bodyB;
@@ -36,6 +40,7 @@ ftHingeJoint *ftHingeJoint::create(ftBody *bodyA,
 {
 
     ftHingeJoint *joint = new ftHingeJoint;
+    *joint = {};
     joint->jointType = ftJoint::HINGE_JOINT;
     joint->bodyA = bodyA;
     joint->bodyB = bodyB;
@@ -60,6 +65,7 @@ ftPistonJoint *ftPistonJoint::create(ftBody *bodyA,
                                      ftVector2 lAnchorB)
 {
     ftPistonJoint *joint = new ftPistonJoint;
+    *joint = {};
     joint->jointType = ftJoint::PISTON_JOINT;
     joint->bodyA = bodyA;
     joint->bodyB = bodyB;
@@ -77,6 +83,7 @@ ftSpringJoint *ftSpringJoint::create(ftBody *bodyA,
                                      ftVector2 lAnchorB)
 {
     ftSpringJoint *joint = new ftSpringJoint;
+    *joint = {};
     joint->jointType = ftJoint::SPRING_JOINT;
     joint->bodyA = bodyA;
     joint->bodyB = bodyB;

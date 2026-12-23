@@ -14,11 +14,15 @@ ftPolygon::ftPolygon(): numVertex(0), vertices(nullptr), area(0),
 
 ftPolygon* ftPolygon::create(int numVertex, const ftVector2 *vertices){
 
+    ftAssert(numVertex > 0, "Polygon must have at least 1 vertex");
+
     ftPolygon *polygon = new ftPolygon();
 
     ftVector2 *convexHull = new ftVector2[numVertex + 1];
 
     int numConvexVertex = GiftWrappingConvexHull(vertices, numVertex , convexHull);
+
+    ftAssert(numConvexVertex > 0, "Convex hull must have at least 1 vertex");
 
     polygon->numVertex = numConvexVertex;
     polygon->vertices = new ftVector2[numConvexVertex];
@@ -32,8 +36,8 @@ ftPolygon* ftPolygon::create(int numVertex, const ftVector2 *vertices){
         polygon->normals[i] = (polygon->vertices[i + 1] - polygon->vertices[i]).perpendicular();
         polygon->normals[i].normalise();
     }
-    polygon->normals[numVertex-1] = (polygon->vertices[0] - polygon->vertices[numVertex-1]).perpendicular();
-    polygon->normals[numVertex-1].normalise();
+    polygon->normals[numConvexVertex-1] = (polygon->vertices[0] - polygon->vertices[numConvexVertex-1]).perpendicular();
+    polygon->normals[numConvexVertex-1].normalise();
 
     polygon->area = 0;
     for (int32 i=0;i<polygon->numVertex-1;i++) {
@@ -44,7 +48,7 @@ ftPolygon* ftPolygon::create(int numVertex, const ftVector2 *vertices){
         polygon->area += a.cross(b)/2;
 
     }
-    polygon->area += ((polygon->vertices[numVertex-1]).cross(polygon->vertices[0])/2);
+    polygon->area += ((polygon->vertices[numConvexVertex-1]).cross(polygon->vertices[0])/2);
 
     delete[] convexHull;
 
@@ -100,8 +104,8 @@ ftPolygon* ftPolygon::createBox(const ftVector2 &corner1, const ftVector2 &corne
 }
 
 ftPolygon::~ftPolygon(){
-    delete vertices;
-    delete normals;
+    delete[] vertices;
+    delete[] normals;
 }
 
 real ftPolygon::getArea() {
@@ -109,6 +113,7 @@ real ftPolygon::getArea() {
 }
 
 void ftPolygon::copy(const ftShape* shape) {
+    if (this == shape) return;
     ftAssert(shape->shapeType == SHAPE_POLYGON, "");
     ftPolygon* sourcePolygon = (ftPolygon*) shape;
     numVertex = sourcePolygon->numVertex;

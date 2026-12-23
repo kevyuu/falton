@@ -3,6 +3,9 @@
 //
 #pragma once
 
+#include <cstring>
+#include <falton/setting.h>
+
 template <typename T>
 class ftVectorArray {
 public:
@@ -23,9 +26,9 @@ public:
 
 private:
 
-    T* m_objects;
-    uint32 m_nObject;
-    uint32 m_capacity;
+    T* m_objects = nullptr;
+    uint32 m_nObject = 0;
+    uint32 m_capacity = 0;
 
 };
 
@@ -41,6 +44,7 @@ void ftVectorArray<T>::cleanup() {
     m_capacity = 0;
     m_nObject = 0;
     delete[] m_objects;
+    m_objects = nullptr;
 }
 
 template <typename T>
@@ -54,9 +58,11 @@ void ftVectorArray<T>::push(T obj) {
     if (m_nObject == m_capacity) {
         T* old = m_objects;
         uint32 oldCapacity = m_capacity;
-        m_capacity *= 2;
+        m_capacity = (m_capacity == 0) ? 1 : m_capacity * 2;
         m_objects = new T[m_capacity];
-        memcpy(m_objects, old, oldCapacity * sizeof(T));
+        if (oldCapacity > 0) {
+            memcpy(m_objects, old, oldCapacity * sizeof(T));
+        }
         delete[] old;
     }
     m_objects[m_nObject] = obj;
@@ -68,9 +74,11 @@ uint32 ftVectorArray<T>::push() {
     if (m_nObject == m_capacity) {
         T* old = m_objects;
         uint32 oldCapacity = m_capacity;
-        m_capacity *= 2;
+        m_capacity = (m_capacity == 0) ? 1 : m_capacity * 2;
         m_objects = new T[m_capacity];
-        memcpy(m_objects, old, oldCapacity * sizeof(T));
+        if (oldCapacity > 0) {
+            memcpy(m_objects, old, oldCapacity * sizeof(T));
+        }
         delete[] old;
     }
     ++m_nObject;

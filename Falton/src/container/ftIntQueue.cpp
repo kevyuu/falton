@@ -15,28 +15,40 @@ void ftIntQueue::init(){
 }
 
 void ftIntQueue::cleanup() {
-    delete this->handle;
+    delete[] this->handle;
+    this->handle = nullptr;
+    this->capacity = 0;
+    this->size = 0;
 }
 
 void ftIntQueue::push(uint32 handle) {
     if (this->size == this->capacity) {
+        uint32 oldCapacity = this->capacity;
         uint32 *oldHandle = this->handle;
-        this->handle = new uint32[this->capacity * 2];
-        memcpy(this->handle,oldHandle, this->capacity * sizeof(int));
-        this->capacity *= 2;
+        this->capacity = oldCapacity * 2;
+        this->handle = new uint32[this->capacity];
+        uint32 tailCount = oldCapacity - this->front;
+        memcpy(this->handle, oldHandle + this->front, tailCount * sizeof(uint32));
+        if (this->front > 0) {
+            memcpy(this->handle + tailCount, oldHandle, this->front * sizeof(uint32));
+        }
+        this->front = 0;
+        this->end = this->size - 1;
 
-        delete oldHandle;
+        delete[] oldHandle;
     }
 
     this->end += 1;
     if (this->end == this->capacity) this->end = 0;
     this->handle[this->end] = handle;
+    ++this->size;
 }
 
 uint32 ftIntQueue::pop() {
     uint32 frontValue = this->handle[this->front];
     this->front += 1;
     if (this->front == this->capacity) this->front = 0;
+    --this->size;
     return frontValue;
 }
 

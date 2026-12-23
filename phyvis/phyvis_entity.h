@@ -1,5 +1,6 @@
 #pragma once
 #include "falton/physics.h"
+#include <iosfwd>
 
 namespace Phyvis {
 	namespace Entity {
@@ -138,7 +139,7 @@ namespace Phyvis {
 		void Init(Database* database);
 		void Cleanup(Database* database);
 		void Save(Database* database, const char* filepath);
-		void Load(Database* database, const char* filepath);
+		bool Load(Database* database, std::istream& input);
 
 
 		int AddBody(Database* database, ftTransform transform);

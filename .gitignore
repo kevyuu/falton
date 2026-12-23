@@ -1,3 +1,21 @@
-bin
-build
+# Local IDE state and generated build files
+.vs/
+.vscode/
 .idea/
+*.user
+*.obj
+*.pdb
+*.suo
+/bin/
+/build/
+/build-*/
+/out/
+/Release/
+/Debug/
+/x64/
+/CMakeCache.txt
+/CMakeFiles/
+CMakeUserPresets.json
+imgui.ini
+phyvis-theme.txt
+nohup.out

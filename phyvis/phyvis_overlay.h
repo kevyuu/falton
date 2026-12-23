@@ -1,5 +1,7 @@
 #pragma once
 
+#include "phyvis_render.h"
+
 namespace Phyvis {
     namespace Overlay {
 

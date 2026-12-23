@@ -3,7 +3,9 @@
 //
 
 #include <falton/collision/ftCollisionSystem.h>
+#include <falton/collision/broadphase/ftNSquaredBroadphase.h>
 #include <falton/collision/ftManifoldComputer.h>
+#include <cstdint>
 #include <functional>
 #include <iostream>
 
@@ -20,28 +22,24 @@ void ftCollisionSystem::init() {
         case FT_BROADPHASE_TYPE_DYNAMIC_BVH: {
             ftDynamicBVH* bvh = new ftDynamicBVH();
             bvh->setConfiguration(m_config.dynamicBVHConfig);
-            bvh->init();
             m_broadphase = bvh;
             break;
         }
         case FT_BROADPHASE_TYPE_HIERARCHICAL_GRID: {
             ftHierarchicalGrid* hGrid = new ftHierarchicalGrid();
             hGrid->setConfiguration(m_config.hierarchicalGridConfig);
-            hGrid->init();
             m_broadphase = hGrid;
             break;
         }
         case FT_BROADPHASE_TYPE_TOROIDAL_GRID: {
             ftToroidalGrid* toroidalGrid = new ftToroidalGrid();
             toroidalGrid->setConfiguration(m_config.toroidalGridConfig);
-            toroidalGrid->init();
             m_broadphase = toroidalGrid;
             break;
         }
         case FT_BROADPHASE_TYPE_QUAD_TREE: {
             ftQuadTree* quadTree = new ftQuadTree();
             quadTree->setConfiguration(m_config.quadTreeConfig);
-            quadTree->init();
             m_broadphase = quadTree;
             break;
         }
@@ -94,7 +92,7 @@ ftColHandle ftCollisionSystem::addShape(ftTransform transform,
 
     m_nShape++;
 
-    void *broadphaseProxy = (void *)freeHandle;
+    void *broadphaseProxy = reinterpret_cast<void *>(static_cast<std::uintptr_t>(freeHandle));
     m_shapes[freeHandle].broadHandle = m_broadphase->addShape(shape, transform, broadphaseProxy);
 
     uint32 maskCapacity = m_moveMasks.getCapacity();
@@ -164,8 +162,8 @@ void ftCollisionSystem::updateAllAtOnce(ftCollisionFilterFunc filter,
 
     for (uint32 i = 0; i < pairs.getSize(); i++)
     {
-        ftColHandle handleA = *(ftColHandle *)(&pairs[i].userdataA);
-        ftColHandle handleB = *(ftColHandle *)(&pairs[i].userdataB);
+        ftColHandle handleA = static_cast<ftColHandle>(reinterpret_cast<std::uintptr_t>(pairs[i].userdataA));
+        ftColHandle handleB = static_cast<ftColHandle>(reinterpret_cast<std::uintptr_t>(pairs[i].userdataB));
         if (handleA > handleB)
         {
             ftColHandle tmp = handleA;
@@ -223,12 +221,14 @@ void ftCollisionSystem::updateOneAtATime(ftCollisionFilterFunc filter,
     for (uint32 i = 0; i < m_movedShapes.getSize(); ++i)
     {
         ftColHandle handle = m_movedShapes[i];
+        if (m_shapes[handle].shape == nullptr)
+            continue;
         ftAABB region = m_shapes[handle].shape->constructAABB(m_shapes[handle].transform);
         m_broadphase->regionQuery(region, &results);
 
         for (uint32 j = 0; j < results.getSize(); ++j)
         {
-            ftColHandle resultHandle = *(ftColHandle *)&results[j];
+            ftColHandle resultHandle = static_cast<ftColHandle>(reinterpret_cast<std::uintptr_t>(results[j]));
             if (resultHandle == handle)
                 continue;
 
@@ -267,7 +267,7 @@ void ftCollisionSystem::regionQuery(ftAABB region, ftVectorArray<void*>* userdat
 	results.init(128);
     m_broadphase->regionQuery(region, &results);
 	for (int j = 0; j < results.getSize(); ++j) {
-		ftColHandle handle = (ftColHandle)results[j];
+		ftColHandle handle = static_cast<ftColHandle>(reinterpret_cast<std::uintptr_t>(results[j]));
 		void* userdata = m_shapes[handle].userdata;
 		userdataResults->push(userdata);
 	}

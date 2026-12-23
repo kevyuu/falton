@@ -1,5 +1,6 @@
 #pragma once
 
+#include <GL/gl3w.h>
 #include <GLFW/glfw3.h>
 #include "dirent_portable.h"
 
@@ -38,15 +39,10 @@ namespace Phyvis {
 				EDITOR_STATE_EDIT_JOINT_SPRING,
 				EDITOR_STATE_EDIT_JOINT_END,
 		EDITOR_STATE_ADD_JOINT,
-				EDITOR_STATE_ADD_JOINT_HINGE,
-				EDITOR_STATE_ADD_JOINT_DISTANCE,
-				EDITOR_STATE_ADD_JOINT_DYNAMO,
-				EDITOR_STATE_ADD_JOINT_PISTON,
-				EDITOR_STATE_ADD_JOINT_SPRING,
-				EDITOR_STATE_ADD_JOINT_END,
         EDITOR_STATE_MOVE_CAMERA,
         EDITOR_STATE_SWIPE_COPY,
         EDITOR_STATE_SIMULATION_RUNNING,
+        EDITOR_STATE_SIMULATION_PAUSED,
         EDITOR_STATE_TOTAL
     };
 
@@ -89,19 +85,16 @@ namespace Phyvis {
 		Entity::JointType jointType;
     };
 
-    struct ControlsConfig {
-        enum Event {
-            EVENT_START,
-            EVENT_RESTART,
-            EVENT_PLAY,
-            EVENT_PAUSE,
-            EVENT_STOP,
-            EVENT_NONE,
-            EVENT_TOTAL
-        };
-
-        bool isRunning;
-        bool isPlaying;
+    // In-progress choices belong to one tool and never survive a mode change.
+    struct Placement {
+        Entity::Body* target = nullptr;
+        int bodies[2] = { -1, -1 };
+        int bodyCount = 0;
+        ftVector2 firstAnchor;
+        bool hasAnchor = false;
+        static constexpr int maxVertices = 128;
+        ftVector2 vertices[maxVertices];
+        int vertexCount = 0;
     };
 
     struct PhysicsConfig {
@@ -117,6 +110,10 @@ namespace Phyvis {
         ftVector2 center;
         float halfWidth, halfHeight;
         float scale;
+        bool fitOnResize = false;
+        bool fitRequested = false;
+        ftVector2 canvasSize;
+        float horizontalInset = 0;
     };
 
     struct FaltonInfo {
@@ -130,7 +127,7 @@ namespace Phyvis {
 
 	struct Style {
 		Render::Color bodyColors[Entity::BODY_TYPE_TOTAL];
-		Render::Color gridColor;
+		Render::Color canvasColor, gridColor, axisColor;
 
 		enum HighlightColor {
 			HIGHLIGHT_COLOR_SELECT_BODY,
@@ -185,7 +182,14 @@ namespace Phyvis {
 
         ftPhysicsSystem::ftConfig faltonConfig;
         ToolsConfig toolsConfig;
-        ControlsConfig controlsConfig;
+        Placement placement;
+        int themeIndex = 0;
+        bool startPaused = false;
+        bool showInspector = true;
+        bool showConfig = true;
+        bool showGrid = true;
+        bool showGuides = false;
+        bool openProject = false;
 
 		float gridSize;
 
@@ -204,14 +208,12 @@ namespace Phyvis {
     };
 
 /* window related function */
-    bool ToolsButton(const char* label, bool isSelected);
-    bool ToolsGUI(float positionX, float positionY, ToolsConfig* toolsConfig);
-    ControlsConfig::Event ControlsGUI(ControlsConfig* controlsConfig);
+    void ControlsGUI(Context* context);
     void BodyInfoGUI(Context* context);
-    void PhysicsConfigGUI(ftPhysicsSystem::ftConfig* config);
+    void PhysicsConfigGUI(ftPhysicsSystem::ftConfig* config, bool* startPaused);
     void MenuBarGUI(Context* context);
-    SelectAction SelectActionGUI(ftVector2 centerPos);
-	void FaltonInfoGUI(float screenWidth, float screenHeight, FaltonInfo* faltonInfo);
+    SelectAction SelectActionGUI();
+    void FaltonInfoGUI(FaltonInfo* faltonInfo);
 
         
     void Init(Context* context, GLFWwindow* window);
