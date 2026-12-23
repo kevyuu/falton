@@ -10,7 +10,7 @@
 
 void ftPhysicsSystem::setConfiguration(const ftConfig &config)
 {
-    
+
     m_contactSolver.setConfiguration(config.solverConfig);
     m_collisionSystem.setConfiguration(config.collisionConfig);
 
@@ -49,7 +49,7 @@ void ftPhysicsSystem::shutdown()
 
     m_contactSolver.shutdown();
     m_collisionSystem.shutdown();
-    
+
     auto deleteColliders = [](ftBody *body) {
         for (ftCollider *collider = body->colliders; collider != nullptr;)
         {
@@ -142,8 +142,9 @@ void ftPhysicsSystem::destroyBody(ftBody *body)
     for (ftContactEdge *cEdge = body->contactList; cEdge != nullptr;)
     {
         ftContactEdge *next = cEdge->next;
+        ftContact *contact = cEdge->contact;
         m_islandSystem.removeContact(cEdge->contact);
-        m_collisionSystem.destroyContact(cEdge->contact);
+        m_collisionSystem.destroyContact(contact);
         cEdge = next;
     }
 
@@ -164,6 +165,8 @@ void ftPhysicsSystem::destroyBody(ftBody *body)
         bodyBuffer = &(m_staticBodies);
     else if (body->bodyType == KINEMATIC)
         bodyBuffer = &(m_kinematicBodies);
+    else if (body->activationState == SLEEP)
+        bodyBuffer = &(m_sleepingBodies);
     else
         bodyBuffer = &(m_dynamicBodies);
 
@@ -205,8 +208,9 @@ void ftPhysicsSystem::destroyCollider(ftCollider *collider)
     {
         if (cEdge->contact->userdataA == collider)
         {
-            m_islandSystem.removeContact(cEdge->contact);
-            m_collisionSystem.destroyContact(cEdge->contact);
+            ftContact *contact = cEdge->contact;
+            m_islandSystem.removeContact(contact);
+            m_collisionSystem.destroyContact(contact);
         }
     }
 
@@ -255,11 +259,13 @@ void ftPhysicsSystem::destroyShape(ftShape *shape)
     {
         ftCircle *circle = (ftCircle *)shape;
         m_shapeBuffer.destoryCircle(circle);
+        break;
     }
     case SHAPE_POLYGON:
     {
         ftPolygon *polygon = (ftPolygon *)shape;
         m_shapeBuffer.destroyPolygon(polygon);
+        break;
     }
     default:
         break;
@@ -315,10 +321,10 @@ ftDynamoJoint *ftPhysicsSystem::createDynamoJoint(ftBody *bodyA,
     return joint;
 }
 
-ftPistonJoint* ftPhysicsSystem::createPistonJoint(ftBody* bodyA, 
-                                ftBody* bodyB, 
-                                ftVector2 localAnchorA, 
-                                ftVector2 localAnchorB, 
+ftPistonJoint* ftPhysicsSystem::createPistonJoint(ftBody* bodyA,
+                                ftBody* bodyB,
+                                ftVector2 localAnchorA,
+                                ftVector2 localAnchorB,
                                 ftVector2 axis) {
     ftAssert(bodyA != nullptr, "");
     ftAssert(bodyB != nullptr, "");
@@ -504,7 +510,7 @@ void ftPhysicsSystem::integratePosition(real dt)
 
         ftVector2 worldCom = body->transform * body->centerOfMass;
         worldCom += body->velocity * dt;
-        
+
         body->transform.rotation += body->angularVelocity * dt;
         body->transform.center = worldCom + (body->transform.rotation * (body->centerOfMass * -1));
     };
