@@ -25,6 +25,9 @@ struct ftJoint
     ftBody *bodyB;
 
     int32 islandIndex;
+    uint32 listIndex;
+
+    virtual ~ftJoint() = default;
 };
 
 struct ftJointEdge

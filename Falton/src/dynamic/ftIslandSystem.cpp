@@ -15,6 +15,14 @@ void ftIslandSystem::init(ftBodyBuffers bodyBuffers) {
 }
 
 void ftIslandSystem::shutdown() {
+    for (uint32 i = 0; i < m_islandContacts.getSize(); ++i) {
+        delete m_islandContacts[i].contactEdgeA;
+        delete m_islandContacts[i].contactEdgeB;
+    }
+    for (uint32 i = 0; i < m_islandJoints.getSize(); ++i) {
+        delete m_islandJoints[i].jointEdgeA;
+        delete m_islandJoints[i].jointEdgeB;
+    }
     m_islandContacts.cleanup();
     m_islandJoints.cleanup();
 }
@@ -166,14 +174,21 @@ void ftIslandSystem::buildAndProcessIsland(std::function<void(const ftIsland &)>
     int nBody  = m_buffers.dynamicBuffer->getSize() + m_buffers.staticBuffer->getSize() +
                  m_buffers.kinematicBuffer->getSize() + m_buffers.sleepingBuffer->getSize();
     ftBodyBuffer *bodyBuffer = m_buffers.dynamicBuffer;
-    ftBodyBuffer::ftIter iter = m_buffers.dynamicBuffer->iterate();
+    uint32 nDynamic = bodyBuffer->getSize();
+    ftBody **dynamicBodies = new ftBody*[nDynamic];
+    uint32 dynIdx = 0;
+    ftBodyBuffer::ftIter iter = bodyBuffer->iterate();
+    for (ftBody *b = bodyBuffer->start(&iter); b != nullptr; b = bodyBuffer->next(&iter)) {
+        dynamicBodies[dynIdx++] = b;
+    }
 
     ftStack<ftBody*> dfsStack;
     dfsStack.init(nBody);
 
     int32 nIsland = 0;
 
-    for (ftBody *body = bodyBuffer->start(&iter); body != nullptr; body = bodyBuffer->next(&iter)) {
+    for (uint32 i = 0; i < dynIdx; ++i) {
+        ftBody *body = dynamicBodies[i];
         if (body->islandId == -1) {
             ++nIsland;
 
@@ -246,6 +261,7 @@ void ftIslandSystem::buildAndProcessIsland(std::function<void(const ftIsland &)>
 
     }
 
+    delete[] dynamicBodies;
     dfsStack.cleanup();
 }
 

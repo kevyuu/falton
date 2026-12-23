@@ -102,6 +102,7 @@ class ftPhysicsSystem
 
     ftShape *createShape(ftShape *shape);
     void destroyShape(ftShape *shape);
+    void registerJoint(ftJoint *joint);
 
     void integrateVelocity(real dt);
     void integratePosition(real dt);
