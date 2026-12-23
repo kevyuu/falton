@@ -104,8 +104,8 @@ ftPolygon* ftPolygon::createBox(const ftVector2 &corner1, const ftVector2 &corne
 }
 
 ftPolygon::~ftPolygon(){
-    delete vertices;
-    delete normals;
+    delete[] vertices;
+    delete[] normals;
 }
 
 real ftPolygon::getArea() {
@@ -113,6 +113,7 @@ real ftPolygon::getArea() {
 }
 
 void ftPolygon::copy(const ftShape* shape) {
+    if (this == shape) return;
     ftAssert(shape->shapeType == SHAPE_POLYGON, "");
     ftPolygon* sourcePolygon = (ftPolygon*) shape;
     numVertex = sourcePolygon->numVertex;
