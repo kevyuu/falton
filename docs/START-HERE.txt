@@ -1,0 +1,19 @@
+Falton | Phyvis physics editor
+https://github.com/kevyuu/falton
+
+Windows x64 with OpenGL 3.3
+
+Extract the entire ZIP into a writable folder. Keep the demo folder and
+DLLs beside Phyvis.exe. Double-click Phyvis.exe in File Explorer.
+
+1. Choose Project > Open, select SliderCrank.pvs and click Open.
+2. Click Start to initialize the simulation, then Play to run it.
+3. Pause and drag a box around a jointed body to inspect it in Falton Info.
+4. Click Stop to return to editing before opening another project.
+
+Try RigidLiquid.pvs for a dense scene or BoxStack.pvs for resting contacts.
+For large scenes, middle-click the canvas in edit mode, choose Move Camera
+and scroll down to zoom out. Drag with the left mouse button to pan.
+
+When launching from a terminal, first change to the folder containing
+Phyvis.exe. The editor looks for projects in ./demo.
