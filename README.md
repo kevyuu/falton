@@ -6,11 +6,7 @@ Falton lets you run the same scene with four different spatial indexes. In **Phy
 
 **[Windows x64 download · GitHub Releases](https://github.com/kevyuu/falton/releases)** &nbsp; · &nbsp; [Run a demo](#run-a-demo) &nbsp; · &nbsp; [Inside the engine](#inside-the-engine) &nbsp; · &nbsp; [Build from source](#build-from-source)
 
-<p align="center">
-  <img src="demogif/Piston.gif" width="46%" alt="A rotating crank drives a piston back and forth">
-  <img src="demogif/TheoJansen.gif" width="46%" alt="A Theo Jansen walking linkage driven by a central wheel">
-</p>
-<p align="center"><em>Two ways to turn rotation into motion. A slider crank drives a piston, while the Theo Jansen linkage traces a walking gait.</em></p>
+![Phyvis editing the Theo Jansen walking linkage, with the tool palette on the left and physics settings on the right](docs/phyvis.png)
 
 ## Run a demo
 
@@ -54,6 +50,12 @@ While editing, click **New project** (**New** on narrow windows) or press **Ctrl
 | [Dominos](demo/Dominos.pvs) | Follow a chain of impacts through the scene. |
 | [RigidLiquid](demo/RigidLiquid.pvs) | Explore a dense collection of 561 rigid bodies. [Watch the recording](demogif/LIquid.gif) |
 | [TheoJansen](demo/TheoJansen.pvs) | Watch the wheel drive the legs through each stride. |
+
+<p align="center">
+  <img src="demogif/Piston.gif" width="46%" alt="A rotating crank drives a piston back and forth">
+  <img src="demogif/TheoJansen.gif" width="46%" alt="A Theo Jansen walking linkage driven by a central wheel">
+</p>
+<p align="center"><em>Two ways to turn rotation into motion. A slider crank drives a piston, while the Theo Jansen linkage traces a walking gait.</em></p>
 
 ## Inside the engine
 
