@@ -463,11 +463,8 @@ namespace Phyvis {
         const float width = io.DisplaySize.x;
         const bool editing = !IsSimulating(context->editorState);
         const bool shortcuts = ShortcutsEnabled();
-        if (editing && shortcuts && !io.KeyCtrl && !io.KeyAlt && !io.KeySuper && !io.KeyShift) {
-            if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) SelectTool(context, TOOL_TYPE_SELECT);
-            for (const auto& tool : toolList)
-                if (ImGui::IsKeyPressed(tool.key, false)) SelectTool(context, tool.type);
-        }
+        if (editing && shortcuts && !io.KeyCtrl && !io.KeyAlt && !io.KeySuper && !io.KeyShift)
+            HandleToolShortcuts(context);
 
         BeginPanel("##Toolbar", ImVec2(0, 0), ImVec2(width, toolbarHeight), ImVec2(16, 12));
         ImDrawList* draw = ImGui::GetWindowDrawList();

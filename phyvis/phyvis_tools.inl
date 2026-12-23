@@ -37,6 +37,32 @@ static void SelectTool(Context* context, ToolType type) {
         context->placement.target = Entity::GetBody(&context->database, context->selectedBodies[0]);
 }
 
+static void HandleToolShortcuts(Context* context) {
+    if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) {
+        SelectTool(context, TOOL_TYPE_SELECT);
+        return;
+    }
+    for (const auto& tool : toolList) {
+        if (ImGui::IsKeyPressed(tool.key, false)) {
+            SelectTool(context, tool.type);
+            return;
+        }
+    }
+
+    // A remapped key or a tap between frames can deliver only the character.
+    // Ignore repeat characters from keys already handled on press.
+    for (ImWchar ch : ImGui::GetIO().InputCharacters) {
+        if (!ch) break;
+        if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
+        for (const auto& tool : toolList) {
+            if (ch == tool.key && !ImGui::IsKeyDown(ch) && !ImGui::IsKeyReleased(ch)) {
+                SelectTool(context, tool.type);
+                return;
+            }
+        }
+    }
+}
+
 static float ToolsWidth(const Context* context, float width) {
     if (IsSimulating(context->editorState)) return 0;
     return width < 960 ? 188 : 212;
