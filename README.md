@@ -34,6 +34,14 @@ For a wider view, middle-click the canvas in edit mode, choose **Move Camera**, 
 
 ## Inside the engine
 
+### Engineering philosophy
+
+Falton was also a personal experiment in writing C++ in a deliberately C-like style. I wanted to step outside my comfort zone and explore whether using fewer language abstractions could make engine development simpler and easier to reason about compared with my usual modern C++ approach.
+
+This influenced several design decisions, including explicit memory management, custom containers, and manual initialization and shutdown routines.
+
+The goal was to gain firsthand experience with the trade-offs between simplicity, control, safety, and maintainability.
+
 ### How much of the world moved?
 
 A stack of resting boxes and a container of moving particles ask different things of a collision detector. Falton counts how many shapes moved during a step. Below a configurable threshold it queries the neighborhood of each moved shape. Otherwise it generates candidate pairs for the whole scene. Both paths feed the same [contact update code](Falton/src/collision/ftCollisionSystem.cpp).
