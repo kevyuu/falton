@@ -496,18 +496,11 @@ namespace Phyvis {
                 if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
-            ImGui::SameLine();
-            if (ImGui::Button(compact ? "New" : "New project", ImVec2(compact ? 46 : 106, 32)) ||
-                (shortcuts && io.KeyCtrl && !io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(GLFW_KEY_N, false)))
+            if (shortcuts && io.KeyCtrl && !io.KeyAlt && !io.KeyShift && ImGui::IsKeyPressed(GLFW_KEY_N, false))
                 newProject = true;
-            Hint("Choose a starter or create a blank project (Ctrl+N)");
-            ImGui::SameLine();
             const bool middleClick = OverCanvas(context) && !io.MouseDownOwned[2] && ImGui::IsMouseReleased(2)
                 && io.MouseDragMaxDistanceSqr[2] < io.MouseDragThreshold * io.MouseDragThreshold;
-            const bool toolsClicked = MenuButton("Tools    ", 76);
-            if (toolsClicked || middleClick) ImGui::OpenPopup("Tools menu");
-            if (toolsClicked) ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, toolbarHeight - 4));
-            Hint("Middle-click in the scene to choose a tool");
+            if (middleClick) ImGui::OpenPopup("Tools menu");
             if (ImGui::BeginPopup("Tools menu")) {
                 if (ImGui::IsKeyPressed(GLFW_KEY_ESCAPE, false)) ImGui::CloseCurrentPopup();
                 if (ToolButtons(context, true)) ImGui::CloseCurrentPopup();

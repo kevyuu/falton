@@ -15,7 +15,7 @@ beside Phyvis.exe. Double-click Phyvis.exe in File Explorer.
 Restart resets the scene and keeps it playing or paused. To inspect frame
 zero, check Start Paused in Physics Config before clicking Play.
 
-While editing, click New project (New on narrow windows) or press Ctrl+N.
+While editing, choose New project from the Project menu or press Ctrl+N.
 Press Esc to keep your scene. Save changes before choosing a new project.
 
 Domino demo, Theo Jansen demo and Crank demo are built into Phyvis.exe.

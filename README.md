@@ -41,7 +41,7 @@ Try drawing a static box and a dynamic circle. Choose **Add joint → Hinge**, c
 
 ### Try a different scene
 
-While editing, click **New project** (**New** on narrow windows) or press **Ctrl+N** to browse the starters. **Esc** or **Cancel** keeps your current scene. Save any changes before choosing a starter or **Blank project**.
+While editing, choose **Project → New project** or press **Ctrl+N** to browse the starters. **Esc** or **Cancel** keeps your current scene. Save any changes before choosing a starter or **Blank project**.
 
 **Domino demo**, **Theo Jansen demo**, and **Crank demo** are built into the executable and work without a `demo` folder. Each opens an editable copy. **Project → Save** writes a separate `.pvs` file in `./demo`. Use **Project → Open** to load saved projects and the other sample scenes.
 
