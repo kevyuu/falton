@@ -22,28 +22,24 @@ void ftCollisionSystem::init() {
         case FT_BROADPHASE_TYPE_DYNAMIC_BVH: {
             ftDynamicBVH* bvh = new ftDynamicBVH();
             bvh->setConfiguration(m_config.dynamicBVHConfig);
-            bvh->init();
             m_broadphase = bvh;
             break;
         }
         case FT_BROADPHASE_TYPE_HIERARCHICAL_GRID: {
             ftHierarchicalGrid* hGrid = new ftHierarchicalGrid();
             hGrid->setConfiguration(m_config.hierarchicalGridConfig);
-            hGrid->init();
             m_broadphase = hGrid;
             break;
         }
         case FT_BROADPHASE_TYPE_TOROIDAL_GRID: {
             ftToroidalGrid* toroidalGrid = new ftToroidalGrid();
             toroidalGrid->setConfiguration(m_config.toroidalGridConfig);
-            toroidalGrid->init();
             m_broadphase = toroidalGrid;
             break;
         }
         case FT_BROADPHASE_TYPE_QUAD_TREE: {
             ftQuadTree* quadTree = new ftQuadTree();
             quadTree->setConfiguration(m_config.quadTreeConfig);
-            quadTree->init();
             m_broadphase = quadTree;
             break;
         }
@@ -166,8 +162,8 @@ void ftCollisionSystem::updateAllAtOnce(ftCollisionFilterFunc filter,
 
     for (uint32 i = 0; i < pairs.getSize(); i++)
     {
-        ftColHandle handleA = *(ftColHandle *)(&pairs[i].userdataA);
-        ftColHandle handleB = *(ftColHandle *)(&pairs[i].userdataB);
+        ftColHandle handleA = static_cast<ftColHandle>(reinterpret_cast<std::uintptr_t>(pairs[i].userdataA));
+        ftColHandle handleB = static_cast<ftColHandle>(reinterpret_cast<std::uintptr_t>(pairs[i].userdataB));
         if (handleA > handleB)
         {
             ftColHandle tmp = handleA;
@@ -225,12 +221,14 @@ void ftCollisionSystem::updateOneAtATime(ftCollisionFilterFunc filter,
     for (uint32 i = 0; i < m_movedShapes.getSize(); ++i)
     {
         ftColHandle handle = m_movedShapes[i];
+        if (m_shapes[handle].shape == nullptr)
+            continue;
         ftAABB region = m_shapes[handle].shape->constructAABB(m_shapes[handle].transform);
         m_broadphase->regionQuery(region, &results);
 
         for (uint32 j = 0; j < results.getSize(); ++j)
         {
-            ftColHandle resultHandle = *(ftColHandle *)&results[j];
+            ftColHandle resultHandle = static_cast<ftColHandle>(reinterpret_cast<std::uintptr_t>(results[j]));
             if (resultHandle == handle)
                 continue;
 

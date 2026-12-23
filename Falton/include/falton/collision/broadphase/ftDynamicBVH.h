@@ -77,7 +77,7 @@ private:
     void computePairs(uint32 root, ftChunkArray<ftBroadPhasePair> *pairs);
 
     //configuration
-    real aabbExtension;
+    real aabbExtension = 0.05;
 };
 
 

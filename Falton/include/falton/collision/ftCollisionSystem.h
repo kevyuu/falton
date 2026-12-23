@@ -97,10 +97,10 @@ class ftCollisionSystem
     // Cannot reuse handle if shape removed in the same timestamp
     uint32 m_minQueueSize;
 
-    real m_sleepRatio;
-    uint8 m_curTimeStamp;
+    real m_sleepRatio = 0.2f;
+    uint8 m_curTimeStamp = 0;
 
-    ftBroadphaseSystem *m_broadphase;
+    ftBroadphaseSystem *m_broadphase = nullptr;
     ftContactBuffer m_contactBuffer;
 
     ftBitSet m_moveMasks;

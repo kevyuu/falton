@@ -57,19 +57,19 @@ class ftHierarchicalGrid : public ftBroadphaseSystem
 
     static const uint32 NULL_ELEM = nulluint;
 
-    uint32 *m_nObject;
+    uint32 *m_nObject = nullptr;
 
     uint32 m_nLevel = 32;
     real m_baseSize = 5;
     real m_sizeMul = 2;
 
-    real *m_cellSizeTable;
+    real *m_cellSizeTable = nullptr;
 
     ftChunkArray<ftElem> m_elemList;
-    uint32 m_freeElem;
+    uint32 m_freeElem = NULL_ELEM;
 
-    ftElem **m_elemBucket;
-    uint32 m_bucketCapacity;
+    ftElem **m_elemBucket = nullptr;
+    uint32 m_bucketCapacity = 1024;
 
     uint32 computeHashIndex(int32 x, int32 y, uint32 level);
     void insertElemToBucket(ftElem *elem, uint32 bucketIndex);

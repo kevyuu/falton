@@ -300,12 +300,11 @@ void ftHierarchicalGrid::addCollidingPairInBucket(ftElem *elem,
 uint32 ftHierarchicalGrid::computeHashIndex(int32 x, int32 y, uint32 level)
 {
 
-    const int32 h1 = 0x8da6b343; // Large multiplicative constants;
-    const int32 h2 = 0xd8163841; // here arbitrarily chosen primes
-    const int32 h3 = 0xcb1ab31f;
-    int32 n = h1 * x + h2 * y + h3 * level;
-    n = n % m_bucketCapacity;
-    return n;
+    const uint32 h1 = 0x8da6b343u; // Large multiplicative constants;
+    const uint32 h2 = 0xd8163841u; // here arbitrarily chosen primes
+    const uint32 h3 = 0xcb1ab31fu;
+    uint32 n = h1 * static_cast<uint32>(x) + h2 * static_cast<uint32>(y) + h3 * level;
+    return n % m_bucketCapacity;
 }
 
 void ftHierarchicalGrid::insertElemToBucket(ftElem *elem, uint32 bucketIndex)
