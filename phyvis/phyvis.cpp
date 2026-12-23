@@ -57,10 +57,7 @@ namespace Phyvis {
     static const float statusHeight = 38;
     static const ImGuiWindowFlags panelFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove
         | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse;
-    static const ImVec4 accent = ImColor(90, 220, 196);
-    static const ImVec4 subdued = ImColor(157, 175, 195);
-    static const ImVec4 surface = ImColor(26, 34, 46);
-    static const ImVec4 divider = ImColor(52, 65, 82);
+    #include "phyvis_themes.inl"
     static ImFont* headingFont;
     static ImFont* labelFont;
 
@@ -81,37 +78,6 @@ namespace Phyvis {
         style.GrabMinSize = 10;
         style.GrabRounding = 3;
 
-        ImVec4* colors = style.Colors;
-        colors[ImGuiCol_Text] = ImColor(232, 239, 248);
-        colors[ImGuiCol_TextDisabled] = subdued;
-        colors[ImGuiCol_WindowBg] = surface;
-        colors[ImGuiCol_ChildWindowBg] = surface;
-        colors[ImGuiCol_PopupBg] = ImColor(32, 42, 56);
-        colors[ImGuiCol_Border] = divider;
-        colors[ImGuiCol_BorderShadow] = ImColor(0, 0, 0, 0);
-        colors[ImGuiCol_TitleBg] = colors[ImGuiCol_TitleBgActive] = ImColor(40, 54, 71);
-        colors[ImGuiCol_TitleBgCollapsed] = surface;
-        colors[ImGuiCol_MenuBarBg] = surface;
-        colors[ImGuiCol_FrameBg] = ImColor(15, 22, 32);
-        colors[ImGuiCol_FrameBgHovered] = ImColor(36, 58, 74);
-        colors[ImGuiCol_FrameBgActive] = ImColor(38, 69, 83);
-        colors[ImGuiCol_ComboBg] = colors[ImGuiCol_PopupBg];
-        colors[ImGuiCol_Button] = ImColor(45, 59, 77);
-        colors[ImGuiCol_ButtonHovered] = ImColor(58, 80, 101);
-        colors[ImGuiCol_ButtonActive] = ImColor(38, 87, 92);
-        colors[ImGuiCol_Header] = ImColor(39, 57, 73);
-        colors[ImGuiCol_HeaderHovered] = ImColor(46, 76, 92);
-        colors[ImGuiCol_HeaderActive] = ImColor(39, 94, 96);
-        colors[ImGuiCol_CheckMark] = colors[ImGuiCol_SliderGrab] = accent;
-        colors[ImGuiCol_SliderGrabActive] = ImColor(153, 245, 227);
-        colors[ImGuiCol_TextSelectedBg] = ImColor(38, 105, 118);
-        colors[ImGuiCol_Column] = colors[ImGuiCol_ScrollbarBg] = divider;
-        colors[ImGuiCol_ScrollbarGrab] = ImColor(83, 103, 126);
-        colors[ImGuiCol_ScrollbarGrabHovered] = colors[ImGuiCol_ScrollbarGrabActive] = subdued;
-        colors[ImGuiCol_PlotLines] = accent;
-        colors[ImGuiCol_PlotLinesHovered] = ImColor(255, 192, 118);
-        colors[ImGuiCol_ModalWindowDarkening] = ImColor(4, 8, 17, 164);
-
         // Use the system font when installed. The embedded ImGui font is the fallback.
         ImFontAtlas* fonts = ImGui::GetIO().Fonts;
         const char* windows = std::getenv("WINDIR");
@@ -131,50 +97,23 @@ namespace Phyvis {
     static void SectionTitle(const char* text) {
         ImGui::Spacing();
         ImGui::PushFont(labelFont);
-        ImGui::TextColored(accent, "%s", text);
+        ImGui::TextColored(theme->accent, "%s", text);
         ImGui::PopFont();
         ImGui::Separator();
     }
 
     static void BeginAccentButton() {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImColor(9, 36, 38));
-        ImGui::PushStyleColor(ImGuiCol_Button, accent);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImColor(125, 236, 215));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImColor(65, 201, 177));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImColor(theme->onAccent));
+        ImGui::PushStyleColor(ImGuiCol_Button, theme->accent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImColor(Mix(theme->accent, theme->text, 0.16f)));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImColor(Mix(theme->accent, theme->onAccent, 0.10f)));
     }
-
-	static void InitStyle(Style* style) {
-        style->bodyColors[Entity::BODY_TYPE_STATIC] = { 0.98f, 0.69f, 0.39f, 1 };
-        style->bodyColors[Entity::BODY_TYPE_KINEMATIC] = { 0.74f, 0.61f, 1, 1 };
-        style->bodyColors[Entity::BODY_TYPE_DYNAMIC] = { 0.33f, 0.78f, 0.98f, 1 };
-        style->gridColor = { 0.14f, 0.19f, 0.25f, 1 };
-
-        style->hightlightColors[Style::HIGHLIGHT_COLOR_SELECT_BODY] = { 0.32f, 0.92f, 0.77f, 0.55f };
-        style->hightlightColors[Style::HIGHLIGHT_COLOR_HOVER_BODY] = { 0.45f, 0.78f, 1, 0.24f };
-		style->hightlightColors[Style::HIGHLIGHT_COLOR_JOINT_BODY_A] = { 1.0f, 0.0f, 0.0f, 0.7f };
-		style->hightlightColors[Style::HIGHLIGHT_COLOR_JOINT_BODY_B] = { 0.0f, 1.0f, 0.0f, 0.7f };
-
-		Overlay::g_Style.colors[Overlay::COLOR_ID_SELECTION] = { 0.87f, 0.46f, 0.03f, 1.0 };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_BODY_X_AXIS] = { 0.8f, 0.0f, 0.0f, 1.0f };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_BODY_Y_AXIS] = { 0.0f, 0.8f, 0.0f, 1.0f };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_SNAP] = { 1.0f, 1.0f, 1.0f, 1.0f };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_SWIPE_COPY_LINE] = { 0.8f, 0.8f, 0.8f, 1.0f };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_CONTACT] = { 0.4f, 0.6f, 0.4f, 1.0f };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_REF_X_AXIS] = { 1.0f, 0.0f, 0.0f, 1.0f };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_REF_Y_AXIS] = { 0.0f, 1.0f, 0.0f, 1.0f };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_REF_POINT] = { 0.0f, 0.0f, 1.0f, 1.0f };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_JOINT_SIGIL] = { 1.0f, 1.0f, 1.0f, 1.0f };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_JOINT_LINK_A] = { 1.0f, 0.0f, 0.0f, 1.0f };
-		Overlay::g_Style.colors[Overlay::COLOR_ID_JOINT_LINK_B] = { 0.0f, 1.0f, 0.0f, 1.0f };
-
-		style->dashLength = 0.1f;
-	}
 
     void Init(Context* context, GLFWwindow* window) {
 		Overlay::Init();
         Render::Init(&context->renderContext);
         Entity::Init(&context->database);
-		InitStyle(&context->style);
+		context->style.dashLength = 0.1f;
 
         strcpy(context->projectName, "NewProject");
         context->editorState = EDITOR_STATE_EDIT_BODY;
@@ -197,6 +136,8 @@ namespace Phyvis {
 		context->gridSize = 1;
 
         SetupImGuiStyle();
+        context->themeIndex = LoadTheme();
+        ApplyTheme(&context->style, themes[context->themeIndex]);
     }
 
     static bool IsSimulating(EditorState state) {
@@ -246,7 +187,7 @@ namespace Phyvis {
         const bool clicked = ImGui::Button(label, ImVec2(width, 32));
         const ImVec2 p = ImGui::GetItemRectMax();
         ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(p.x - 18, p.y - 18),
-            ImVec2(p.x - 10, p.y - 18), ImVec2(p.x - 14, p.y - 14), ImColor(subdued));
+            ImVec2(p.x - 10, p.y - 18), ImVec2(p.x - 14, p.y - 14), ImColor(theme->subdued));
         return clicked;
     }
 
@@ -272,7 +213,7 @@ namespace Phyvis {
         for (int i = 0; i < TOOL_TYPE_TOTAL; ++i) {
             if (i % 2) ImGui::SameLine();
             const bool selected = config->toolType == i;
-            if (selected) ImGui::PushStyleColor(ImGuiCol_Text, accent);
+            if (selected) ImGui::PushStyleColor(ImGuiCol_Text, theme->accent);
             const bool clicked = ImGui::Button(toolNames[i], ImVec2(118, 30));
             if (selected) ImGui::PopStyleColor();
             if (clicked) {
@@ -388,7 +329,7 @@ namespace Phyvis {
         const float x = start.x + (94 - ImGui::CalcTextSize(label).x) / 2 - 2;
         const float y = start.y + 16;
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        const ImU32 ink = ImColor(9, 36, 38);
+        const ImU32 ink = ImColor(theme->onAccent);
         if (playing) {
             draw->AddRectFilled(ImVec2(x, y - 5), ImVec2(x + 3, y + 5), ink);
             draw->AddRectFilled(ImVec2(x + 6, y - 5), ImVec2(x + 9, y + 5), ink);
@@ -432,10 +373,10 @@ namespace Phyvis {
         ImGui::Begin("##Welcome", nullptr, panelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_ShowBorders);
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const ImVec2 p = ImGui::GetWindowPos();
-        draw->AddCircleFilled(ImVec2(p.x + 154, p.y + 43), 18, ImColor(86, 193, 245), 32);
+        draw->AddCircleFilled(ImVec2(p.x + 154, p.y + 43), 18, ImColor(theme->dynamic), 32);
         draw->AddRectFilled(ImVec2(p.x + 177, p.y + 31), ImVec2(p.x + 207, p.y + 61),
-                            ImColor(255, 181, 104), 4);
-        draw->AddLine(ImVec2(p.x + 116, p.y + 66), ImVec2(p.x + 228, p.y + 66), ImColor(accent), 2);
+                            ImColor(theme->fixed), 4);
+        draw->AddLine(ImVec2(p.x + 116, p.y + 66), ImVec2(p.x + 228, p.y + 66), ImColor(theme->accent), 2);
         ImGui::PushFont(headingFont);
         const char* title = "Empty scene";
         ImGui::SetCursorPos(ImVec2((344 - ImGui::CalcTextSize(title).x) / 2, 81));
@@ -463,14 +404,14 @@ namespace Phyvis {
 
         BeginPanel("##Toolbar", ImVec2(0, 0), ImVec2(width, toolbarHeight), ImVec2(16, 12));
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        draw->AddLine(ImVec2(0, toolbarHeight - 1), ImVec2(width, toolbarHeight - 1), ImColor(divider));
+        draw->AddLine(ImVec2(0, toolbarHeight - 1), ImVec2(width, toolbarHeight - 1), ImColor(theme->divider));
         if (width >= 900) {
             const ImVec2 a(21, 33), b(32, 19), c(43, 35);
-            draw->AddLine(a, b, ImColor(accent), 3);
-            draw->AddLine(b, c, ImColor(accent), 3);
-            draw->AddCircleFilled(a, 5, ImColor(accent));
-            draw->AddCircleFilled(b, 5, ImColor(accent));
-            draw->AddCircleFilled(c, 5, ImColor(255, 183, 105));
+            draw->AddLine(a, b, ImColor(theme->accent), 3);
+            draw->AddLine(b, c, ImColor(theme->accent), 3);
+            draw->AddCircleFilled(a, 5, ImColor(theme->accent));
+            draw->AddCircleFilled(b, 5, ImColor(theme->accent));
+            draw->AddCircleFilled(c, 5, ImColor(theme->fixed));
             ImGui::PushFont(headingFont);
             ImGui::SetCursorPos(ImVec2(57, 16));
             ImGui::TextUnformatted("Phyvis");
@@ -508,13 +449,16 @@ namespace Phyvis {
         }
         ImGui::SetCursorPos(ImVec2(width / 2 - 130, 12));
         ControlsGUI(context);
-        ImGui::SetCursorPos(ImVec2(width - 220, 12));
-        if (ImGui::Button("Fit scene", ImVec2(94, 32)) ||
+        const bool compact = width < 900;
+        ImGui::SetCursorPos(ImVec2(width - (compact ? 234 : 296), 12));
+        ThemeMenu(context);
+        ImGui::SameLine();
+        if (ImGui::Button(compact ? "Fit" : "Fit scene", ImVec2(compact ? 46 : 94, 32)) ||
             (shortcuts && ImGui::IsKeyPressed(GLFW_KEY_HOME, false))) context->camera.fitRequested = true;
         Hint("Home to fit all bodies and joints");
         ImGui::SameLine();
-        if (context->showInspector) ImGui::PushStyleColor(ImGuiCol_Text, accent);
-        const bool toggleInspector = ImGui::Button("Inspector", ImVec2(102, 32));
+        if (context->showInspector) ImGui::PushStyleColor(ImGuiCol_Text, theme->accent);
+        const bool toggleInspector = ImGui::Button("Inspector", ImVec2(compact ? 88 : 102, 32));
         if (context->showInspector) ImGui::PopStyleColor();
         if (toggleInspector) context->showInspector = !context->showInspector;
         ProjectDialogs(context, save);
@@ -555,9 +499,9 @@ namespace Phyvis {
         const ImVec2 size = ImGui::GetIO().DisplaySize;
         BeginPanel("##Status", ImVec2(0, size.y - statusHeight), ImVec2(size.x, statusHeight), ImVec2(16, 5));
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        draw->AddLine(ImVec2(0, size.y - statusHeight), ImVec2(size.x, size.y - statusHeight), ImColor(divider));
+        draw->AddLine(ImVec2(0, size.y - statusHeight), ImVec2(size.x, size.y - statusHeight), ImColor(theme->divider));
         const bool paused = context->editorState == EDITOR_STATE_SIMULATION_PAUSED;
-        const ImVec4 color = paused ? ImVec4(ImColor(255, 187, 105)) : accent;
+        const ImVec4 color = paused ? theme->warning : theme->accent;
         const char* tool = toolNames[context->toolsConfig.toolType];
         switch (context->editorState) {
         case EDITOR_STATE_SIMULATION_RUNNING: tool = "Running"; break;
@@ -1025,7 +969,7 @@ namespace Phyvis {
         if (ImGui::Button("Swipe copy", half)) result = SELECT_ACTION_SWIPE_COPY;
         if (ImGui::Button("Align horizontally", half)) result = SELECT_ACTION_ALIGN_HORIZONTAL;
         ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Text, ImColor(255, 157, 149));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImColor(theme->danger));
         if (ImGui::Button("Remove", half)) result = SELECT_ACTION_REMOVE;
         ImGui::PopStyleColor();
         return result;
@@ -1044,15 +988,15 @@ namespace Phyvis {
         const bool detail = live || bodies || joint;
         BeginPanel("##Inspector", ImVec2(left, toolbarHeight), ImVec2(width, size.y - toolbarHeight - statusHeight),
                    ImVec2(16, 14));
-        ImGui::GetWindowDrawList()->AddLine(ImVec2(left, toolbarHeight), ImVec2(left, size.y - statusHeight), ImColor(divider));
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(left, toolbarHeight), ImVec2(left, size.y - statusHeight), ImColor(theme->divider));
         if (detail) {
             const ImVec2 button((ImGui::GetContentRegionAvailWidth() - 8) / 2, 30);
             const bool config = context->showConfig;
-            ImGui::PushStyleColor(ImGuiCol_Text, config ? accent : subdued);
+            ImGui::PushStyleColor(ImGuiCol_Text, config ? theme->accent : theme->subdued);
             if (ImGui::Button("Physics Config", button)) context->showConfig = true;
             ImGui::PopStyleColor();
             ImGui::SameLine();
-            ImGui::PushStyleColor(ImGuiCol_Text, config ? subdued : accent);
+            ImGui::PushStyleColor(ImGuiCol_Text, config ? theme->subdued : theme->accent);
             if (ImGui::Button(live ? "Falton Info" : "Selection", button)) context->showConfig = false;
             ImGui::PopStyleColor();
         } else {
@@ -1069,7 +1013,7 @@ namespace Phyvis {
                 ImGui::TextDisabled("Changes apply on restart.");
             } else if (context->editorState == EDITOR_STATE_ADD_BODY || context->editorState == EDITOR_STATE_ADD_COLLIDER) {
                 const auto& tools = context->toolsConfig;
-                ImGui::TextColored(accent, "%s  /  %s", Entity::BODY_TYPE_LABELS[tools.bodyType],
+                ImGui::TextColored(theme->accent, "%s  /  %s", Entity::BODY_TYPE_LABELS[tools.bodyType],
                                    Entity::SHAPE_TYPE_LABELS[tools.shapeType]);
                 if (context->editorState == EDITOR_STATE_ADD_COLLIDER)
                     ImGui::TextWrapped("Right-click a body to attach a collider.");
@@ -1140,7 +1084,7 @@ namespace Phyvis {
         // Thin out the visible lines at low zoom without changing snap spacing.
         float spacing = context->gridSize;
         while (spacing * camera.scale < 24) spacing *= 2;
-        const Render::Color axis = { 0.22f, 0.31f, 0.39f, 1 };
+        const Render::Color axis = context->style.axisColor;
         const float firstX = ceilf(lower.x / spacing);
         const float firstY = ceilf(lower.y / spacing);
         for (int i = 0; i <= 2 * halfSpan.x / spacing; ++i) {
@@ -1403,10 +1347,10 @@ namespace Phyvis {
         Entity::ForEveryJoint(&context->database, [&](Entity::Joint* joint) {
             const JointAnchors anchors = GetJointAnchors(joint, live);
             if (!context->showGuides && (live || context->toolsConfig.toolType != TOOL_TYPE_EDIT_JOINT)) {
-                const Render::Color pin = { 0.48f, 0.94f, 0.82f, 1 };
+                const Render::Color pin = SceneColor(theme->accent);
                 const auto drawPin = [&](ftVector2 p) {
                     Render::DrawSolidCircle(renderer, p, 4 / camera->scale, pin);
-                    Render::DrawSolidCircle(renderer, p, 2 / camera->scale, { 0.06f, 0.12f, 0.17f, 1 });
+                    Render::DrawSolidCircle(renderer, p, 2 / camera->scale, context->style.canvasColor);
                 };
                 if (joint->jointType == Entity::JOINT_TYPE_DISTANCE || joint->jointType == Entity::JOINT_TYPE_SPRING) {
                     if (joint->jointType == Entity::JOINT_TYPE_SPRING)
@@ -2503,7 +2447,16 @@ namespace Phyvis {
 		}
 		
 		Render::Render(&context->renderContext);
-		Overlay::Render();
+        Overlay::Render();
+
+        // Change the canvas and widgets together on the next frame.
+        if (theme != &themes[context->themeIndex]) {
+            ApplyTheme(&context->style, themes[context->themeIndex]);
+            if (FILE* file = fopen(themeFile, "w")) {
+                fprintf(file, "%s\n", theme->name);
+                fclose(file);
+            }
+        }
 
     }
 }

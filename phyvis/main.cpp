@@ -51,8 +51,6 @@ int main(int, char**){
     // Setup ImGui binding
     ImGui_ImplGlfwGL3_Init(window, true);
 
-    ImVec4 clear_color = ImColor(16, 22, 31);
-
     Phyvis::Context ctx{};
     Phyvis::Init(&ctx, window);
 
@@ -68,7 +66,8 @@ int main(int, char**){
         int display_w, display_h;
         glfwGetFramebufferSize(window, &display_w, &display_h);
         glViewport(0, 0, display_w, display_h);
-        glClearColor(clear_color.x, clear_color.y, clear_color.z, clear_color.w);
+        const auto& canvas = ctx.style.canvasColor;
+        glClearColor(canvas.r, canvas.g, canvas.b, canvas.a);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         // Keep the camera, picking and ImGui in the same logical coordinate space.

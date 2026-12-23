@@ -120,7 +120,7 @@ namespace Phyvis {
 
 	struct Style {
 		Render::Color bodyColors[Entity::BODY_TYPE_TOTAL];
-		Render::Color gridColor;
+		Render::Color canvasColor, gridColor, axisColor;
 
 		enum HighlightColor {
 			HIGHLIGHT_COLOR_SELECT_BODY,
@@ -175,6 +175,7 @@ namespace Phyvis {
 
         ftPhysicsSystem::ftConfig faltonConfig;
         ToolsConfig toolsConfig;
+        int themeIndex = 0;
         bool startPaused = false;
         bool showInspector = true;
         bool showConfig = true;
