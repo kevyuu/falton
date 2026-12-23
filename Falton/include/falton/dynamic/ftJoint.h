@@ -2,7 +2,8 @@
 
 #include "falton/setting.h"
 #include "falton/math.h"
-#include "falton/dynamic/ftBody.h"
+
+struct ftBody;
 
 struct ftJoint
 {

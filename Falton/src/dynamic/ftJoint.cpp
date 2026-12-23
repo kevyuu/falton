@@ -1,4 +1,5 @@
 #include "falton/dynamic/ftJoint.h"
+#include "falton/dynamic/ftBody.h"
 
 ftDistanceJoint *ftDistanceJoint::create(ftBody *bodyA,
                                          ftBody *bodyB,

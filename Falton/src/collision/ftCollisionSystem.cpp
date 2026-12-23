@@ -3,7 +3,9 @@
 //
 
 #include <falton/collision/ftCollisionSystem.h>
+#include <falton/collision/broadphase/ftNSquaredBroadphase.h>
 #include <falton/collision/ftManifoldComputer.h>
+#include <cstdint>
 #include <functional>
 #include <iostream>
 
@@ -94,7 +96,7 @@ ftColHandle ftCollisionSystem::addShape(ftTransform transform,
 
     m_nShape++;
 
-    void *broadphaseProxy = (void *)freeHandle;
+    void *broadphaseProxy = reinterpret_cast<void *>(static_cast<std::uintptr_t>(freeHandle));
     m_shapes[freeHandle].broadHandle = m_broadphase->addShape(shape, transform, broadphaseProxy);
 
     uint32 maskCapacity = m_moveMasks.getCapacity();
@@ -267,7 +269,7 @@ void ftCollisionSystem::regionQuery(ftAABB region, ftVectorArray<void*>* userdat
 	results.init(128);
     m_broadphase->regionQuery(region, &results);
 	for (int j = 0; j < results.getSize(); ++j) {
-		ftColHandle handle = (ftColHandle)results[j];
+		ftColHandle handle = static_cast<ftColHandle>(reinterpret_cast<std::uintptr_t>(results[j]));
 		void* userdata = m_shapes[handle].userdata;
 		userdataResults->push(userdata);
 	}
